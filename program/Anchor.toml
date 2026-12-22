@@ -1,0 +1,15 @@
+[toolchain]
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.mainnet]
+launchpad = "Fj7BDzpK5hKTgY5UyVhkt6sj51eP9dTJP4cvnsnKv6dH"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "mainnet"
+wallet = "~/.config/solana/id.json"

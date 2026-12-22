@@ -1,0 +1,18 @@
+# Dibs
+Runs in demo mode (play money) until every variable below is set in Vercel: Project, Settings, Environment Variables. Then redeploy.
+
+| Name | What |
+|---|---|
+| PROGRAM_ID | Address printed by scripts/deploy.sh |
+| RPC_URL | Your private Solana RPC address |
+| APPROVER_KEY | Contents of the approver keypair file, like [12,34,...]. A separate wallet, never your admin wallet. It pays for migrations, so keep about 0.5 SOL in it |
+| X_CLIENT_ID, X_CLIENT_SECRET | From your app at developer.x.com. Type: web app. Callback: https://YOUR-SITE/api/x/callback |
+| SITE_URL | https://YOUR-SITE, no slash at the end |
+| SESSION_SECRET | Random text, 32+ characters |
+| X_CODE_SECRET | Different random text, 32+ characters. Back it up and never change it, or X accounts can link a second wallet |
+| CRON_SECRET | Random text. Protects the daily clean-up |
+| BLOB_READ_WRITE_TOKEN | Added automatically when you connect a Vercel Blob store. Needed for pictures |
+
+## Folders
+- Website: this folder
+- Solana program: `program/`, see program/README.md
