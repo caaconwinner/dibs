@@ -180,6 +180,26 @@ const test = (n, f) => tests.push([n, f]);
       assert.equal(bal(pda(['vault', coin])), RENT0); }
     console.log(`   ${ops} trades, ${migrated} migrations, every vault emptied exactly`);
   });
+  if (process.env.TRACE) { // write real trades to a file, for proofs/Replay.lean to compare with the proven rules
+    const out = [], ST = ['open', 'completed', 'migrated', 'failed', 'closed']; let n = 0, no = 0;
+    const R = (() => { let x = 2463534242; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; })();
+    for (const [k, target] of [0.5, 1, 1.234567891, 5, 17.77, 85, 85, 200].entries()) {
+      S = setup(Math.round(target * SOL)); await init(admin); const us = []; for (let i = 0; i < 45; i++) us.push(await user(5000)); const coin = await launch(us[0]), T = Math.round(target * SOL);
+      out.push(`N ${T}`); for (const _ of us) out.push('J');
+      const state = (i, mint) => { const c = get('coin', coin), p = get('position', pos(coin, us[i])), v = pda(['vault', coin]); const st = ST.findIndex(s => c.status[s]);
+        const ta = mint && svm.getAccount(spl.getAssociatedTokenAddressSync(mint, v, true, T22)), bank = ta ? Buffer.from(ta.data).readBigUInt64LE(64) : 0n;
+        return `= ${st > 2 ? 3 : st} ${c.reserve.toNumber()} ${big(c.tokensSold)} ${bal(v) - RENT0} ${bank} ${p ? big(p.tokens) : 0} ${p ? p.owed.toNumber() : 0}`; };
+      const go = async (op, i, f) => { n++; try { await f(); out.push(op + ' ' + state(i)); } catch (e) { if (!/BagTooBig|TooSmall|Slippage|WrongStatus/.test(e.message)) throw e; no++; out.push(op + ' = no'); } };
+      for (let j = 0; j < 420 && get('coin', coin).status.open; j++) { const i = R() * 45 | 0, p = get('position', pos(coin, us[i])), h = p ? big(p.tokens) : 0n, calm = k % 2;
+        if (p && h > 0n && R() < (calm ? 0.42 : 0.2)) { const t = R() < .3 ? h : R() < .04 ? h + 1n : h * BigInt(1 + (R() * 1e6 | 0)) / 1000000n || 1n; await go(`S ${i} ${t}`, i, () => sell(coin, us[i], new BN(t.toString(16), 16))); }
+        else { const s = Math.max(1e6, Math.floor(R() ** 3 * T / (R() < .05 ? 5 : 30))); await go(`B ${i} ${s}`, i, () => buy(coin, us[i], s)); } }
+      if (k % 4 === 0 || k === 6) for (let g = 0; g < 4000 && get('coin', coin).status.open; g++) { const i = g % 45, s = Math.max(1e6, Math.floor(T / 25 / 2 ** (R() * 9 | 0))); await go(`B ${i} ${s}`, i, () => buy(coin, us[i], s)); }
+      if (get('coin', coin).status.completed && k !== 4) { const m = await migrate(coin); out.push('M ' + state(0, m.mint)); for (let i = 44; i >= 0; i--) if (get('position', pos(coin, us[i]))) { await claim(coin, us[i], m.mint); out.push(`C ${i} ` + state(i, m.mint)); } }
+      else { await adminIx('emergencyClose', coin, admin, 'x'); out.push('F ' + state(0)); for (let i = 0; i < 45; i++) if (get('position', pos(coin, us[i]))) { await refund(coin, us[i]); out.push(`R ${i} ` + state(i)); } }
+      assert.equal(bal(pda(['vault', coin])), RENT0); console.log(`target ${target}: ends ${ST.find(s => get('coin', coin).status[s])}`);
+    }
+    fs.writeFileSync(process.env.TRACE, out.join('\n') + '\n'); console.log(`${n} trades, ${no} of them rejected`); process.exit(0);
+  }
   let bad = 0;
   for (const [n, f] of tests) { try { await f(); console.log('PASS', n); } catch (e) { bad++; console.log('FAIL', n, '\n', (e.stack || '' + e).slice(0, 2500)); if (n.startsWith('only the')) break; } }
   console.log(bad ? `${bad} FAILED` : `all ${tests.length} passed`); process.exit(bad ? 1 : 0);

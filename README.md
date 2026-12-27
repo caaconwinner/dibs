@@ -16,3 +16,4 @@ Runs in demo mode (play money) until every variable below is set in Vercel: Proj
 ## Folders
 - Website: this folder
 - Solana program: `program/`, see program/README.md
+- Proofs that refunds are always covered: `proofs/`, see proofs/README.md

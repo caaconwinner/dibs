@@ -86,4 +86,24 @@ mod tests {
             assert_eq!(c.reserve(0).unwrap(), 0);
         }
     }
+    /// Writes curve results for proofs/Replay.lean to compare: VECTORS=file cargo test vectors
+    #[test]
+    fn vectors() {
+        use std::io::Write;
+        let Ok(path) = std::env::var("VECTORS") else { return };
+        let mut f = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
+        let mut x = 88172645463325252u64;
+        let mut rnd = |m: u64| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x % m };
+        for k in 0..400u64 {
+            let t = match k { 0 => 500_000_000, 1 => 85_000_000_000, 2 => 200_000_000_000, _ => 500_000_000 + rnd(199_500_000_001) };
+            let c = Curve::new(t);
+            let last = c.tokens(t);
+            for j in 0..250u64 {
+                let r = match j { 0 => 0, 1 => t, 2 => t * 10 / 85, 3 => t * 10 / 85 + 1, _ => rnd(t + 1) };
+                writeln!(f, "T {t} {r} {}", c.tokens(r)).unwrap();
+                let s = match j { 0 => 0, 1 => last, 2 => c.tokens(t * 10 / 85), 3 => c.tokens(t * 10 / 85) + 1, _ => rnd(last + 1) };
+                writeln!(f, "K {t} {s} {}", c.reserve(s).unwrap()).unwrap();
+            }
+        }
+    }
 }
