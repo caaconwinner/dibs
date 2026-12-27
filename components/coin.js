@@ -13,12 +13,13 @@ export const words = { open: 'Live', completed: 'Migrating', migrated: 'Migrated
 
 // Small chart for the feed: 2 hours wide, finish line on top. The line has to touch the top before the right edge.
 export function Flight({ c, trades }) {
+  const k = curve(c.target), lo = .55, y0 = r => (k.rise(r) - lo) / (k.top - lo); // market cap, from just under the opening price up to migration
   const ph = phase(c), W = 520, H = 170, top = 12, bot = 4, end = ph === 'open' ? Date.now() / 1000 : ph === 'failed' || ph === 'closed' ? c.created + DURATION : trades.at(-1)?.t ?? c.created, dead = ph === 'failed' || ph === 'closed';
-  const x = t => Math.min(1, Math.max(0, (t - c.created) / DURATION)) * W, y = r => H - bot - r / c.target * (H - top - bot), N = 64, pts = [[0, y(0)]]; let i = 0, r = 0;
+  const x = t => Math.min(1, Math.max(0, (t - c.created) / DURATION)) * W, y = r => H - bot - y0(r) * (H - top - bot), N = 64, pts = [[0, y(0)]]; let i = 0, r = 0;
   for (let n = 1; n <= N; n++) { const t = c.created + DURATION * n / N; if (t >= end) break; while (i < trades.length && trades[i].t <= t) r = trades[i++].r; pts.push([x(t), y(r)]); }
   pts.push([x(end), y(c.reserve)]);
   const d = pts.map((p, n) => { if (!n) return `M${p[0].toFixed(1)} ${p[1].toFixed(1)}`; const q = pts[n - 1], h = (p[0] - q[0]) / 2; return `C${(q[0] + h).toFixed(1)} ${q[1].toFixed(1)} ${(p[0] - h).toFixed(1)} ${p[1].toFixed(1)} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`; }).join(''), tip = pts.at(-1), id = 'f' + c.id;
-  return <figure className={'flight ' + (dead ? 'dead' : ph === 'open' ? '' : 'home')}><svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Chart of SOL collected. ${fmtSol(c.reserve)} of ${fmtSol(c.target)} SOL so far.`}>
+  return <figure className={'flight ' + (dead ? 'dead' : ph === 'open' ? '' : 'home')}><svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Market cap chart. ${fmtSol(c.reserve)} of ${fmtSol(c.target)} SOL so far.`}>
     <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="currentColor" stopOpacity=".42" /><stop offset="1" stopColor="currentColor" stopOpacity="0" /></linearGradient></defs>
     {[.25, .5, .75].map(f => <line key={f} x1={W * f} x2={W * f} y1={top} y2={H} className="grid" />)}<line x1="0" x2={W} y1={top} y2={top} className="goal" />
     <path d={d + `V${H}H0Z`} fill={`url(#${id})`} /><path d={d} className="line" />
