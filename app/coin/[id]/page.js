@@ -1,7 +1,8 @@
 'use client';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { useApp, useDemo, useTick, api, stepLabel, Bar } from '@/components/app';
-import { Face, Flight, left, words } from '@/components/coin';
+import Chart from '@/components/chart';
+import { Face, left, words } from '@/components/coin';
 import { curve, phase, quoteBuy, quoteSell, fmtSol, fmtTok, short, SOL, FEE, MAX_BAG } from '@/lib/curve';
 import { act } from '@/lib/demo';
 export default function CoinPage({ params }) {
@@ -17,8 +18,8 @@ export default function CoinPage({ params }) {
   const k = curve(c.target), mine = t => a.live ? t.who === a.wallet : t.who === 'You';
   return <><div className="mid split"><Bar title={c.symbol} back />
       <header className="row coinhead"><Face c={c} size={56} /><div className="grow"><h2>{c.name}</h2>{c.description && <p>{c.description}</p>}</div><div className="clock">{ph === 'open' ? <><b>{left(c)}</b><span className="muted">left to migrate</span></> : <span className={'chip ' + ph}>{words[ph]}</span>}</div></header>
-      <Flight c={c} trades={trades} big mine={mine} />
-      <dl className="stats"><div><dt>Collected</dt><dd>{fmtSol(c.reserve)} of {fmtSol(c.target)} SOL</dd></div><div><dt>Market cap</dt><dd>{k.cap(c.reserve).toFixed(1)} SOL</dd></div><div><dt>Price since start</dt><dd>{k.rise(c.reserve).toFixed(2)}x</dd></div><div><dt>Creator</dt><dd>X verified, anonymous</dd></div></dl>
+      <Chart c={c} trades={trades} mine={mine} />
+      <dl className="stats"><div><dt>Market cap</dt><dd>{k.cap(c.reserve).toFixed(1)} SOL</dd></div><div><dt>Price since start</dt><dd>{k.rise(c.reserve).toFixed(2)}x</dd></div><div><dt>Creator</dt><dd>X verified, anonymous</dd></div></dl>
       {ph === 'migrated' && a.live && <p className="pad"><a className="btn" href={`https://raydium.io/swap/?inputMint=sol&outputMint=${c.mint}`} target="_blank" rel="noreferrer">Trade on Raydium</a></p>}
       <section className="trades"><h3 className="sub">Trades</h3>{trades.length ? <table><thead><tr><th>Who</th><th>Side</th><th className="n">SOL</th><th className="n">Tokens</th><th className="n">When</th></tr></thead><tbody>{trades.slice(-25).reverse().map((t, i) => <tr key={t.t + '' + i}><td>{mine(t) ? 'You' : a.live ? short(t.who) : t.who.slice(0, 4) + '…'}</td><td className={t.buy ? 'up' : 'down'}>{t.buy ? 'Buy' : 'Sell'}</td><td className="n">{fmtSol(t.sol)}</td><td className="n">{fmtTok(t.tokens)}</td><td className="n">{ago(t.t)}</td></tr>)}</tbody></table> : <p className="pad muted">No trades yet. The first 10 SOL all sell at the same price.</p>}</section>
     </div><aside className="side">

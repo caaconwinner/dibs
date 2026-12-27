@@ -1,5 +1,4 @@
 'use client';
-import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { curve, phase, DURATION, fmtSol } from '@/lib/curve';
 const hue = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -12,35 +11,18 @@ export function Face({ c, size = 56 }) {
 export const left = c => { const s = Math.max(0, Math.round(c.created + DURATION - Date.now() / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${String(m).padStart(2, '0')}m` : m ? `${m}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`; };
 export const words = { open: 'Live', completed: 'Migrating', migrated: 'Migrated', failed: "Didn't migrate", closed: 'Closed by admin' };
 
-// Height is SOL collected, so every trade moves the line, even while the first 10 SOL sell at one fixed price.
-// Full view is the rule itself: 2 hours wide, finish line on top. Live view follows the last 10 minutes.
-export function Flight({ c, trades, big, mine }) {
-  const ph = phase(c), [at, setAt] = useState(null), [pick, setPick] = useState(null), k = useMemo(() => curve(c.target), [c.target]);
-  const near = big && (pick ?? (ph === 'open' ? 'live' : 'full')) === 'live', now = Date.now() / 1000;
-  const W = big ? 860 : 300, H = big ? 470 : 130, top = big ? 58 : 8, bot = big ? 30 : 8;
-  // Not memoised: the demo adds trades to the same list, so a cached path would go stale.
-  const all = [{ t: c.created, r: 0 }, ...trades]; if (ph === 'open') all.push({ t: now, r: c.reserve });
-  const end = all.at(-1), t1 = near ? end.t : c.created + DURATION, t0 = near ? Math.max(c.created, t1 - 600) : c.created, span = Math.max(near ? 60 : 1, (t1 - t0) * (near ? 1.05 : 1));
-  const from = near ? all.findLastIndex(p => p.t <= t0) : 0, pts = all.slice(Math.max(0, from)).map(p => p.t < t0 ? { ...p, t: t0 } : p);
-  let lo = 0, hi = c.target;
-  if (near) { const v = pts.map(p => p.r), a = Math.min(...v), b = Math.max(...v), pad = Math.max((b - a) * .15, c.target * .012); lo = Math.max(0, a - pad); hi = b + pad; }
-  const x = t => Math.min(1, Math.max(0, (t - t0) / span)) * W, y = r => H - bot - (r - lo) / (hi - lo) * (H - top - bot), goal = c.target <= hi;
-  const d = pts.map((p, i) => (i ? 'H' + x(p.t).toFixed(1) + 'V' : 'M' + x(p.t).toFixed(1) + ' ') + y(p.r).toFixed(1)).join(''), dead = ph === 'failed' || ph === 'closed';
-  const move = e => { const b = e.currentTarget.getBoundingClientRect(), t = t0 + (e.clientX - b.left) / b.width * span; setAt(pts.findLast(p => p.t <= t) ?? null); };
-  const show = at ?? end;
-  return <figure className={'flight ' + (big ? 'big ' : '') + (dead ? 'dead' : ph === 'open' ? '' : 'home')}>
-    {big && <figcaption><b>{fmtSol(show.r)} SOL</b> collected <span className="muted">Market cap {k.cap(show.r).toFixed(1)} SOL</span></figcaption>}
-    {big && <div className="views" role="group" aria-label="Chart range"><button aria-pressed={near} onClick={() => setPick('live')}>Last 10 min</button><button aria-pressed={!near} onClick={() => setPick('full')}>Full 2 hours</button></div>}
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Chart of SOL collected. ${fmtSol(c.reserve)} of ${fmtSol(c.target)} SOL so far.`} onPointerMove={big ? move : undefined} onPointerLeave={() => setAt(null)}>
-      {big && !near && [1, 2, 3].map(i => <g key={i}><line x1={W * i / 4} x2={W * i / 4} y1={top} y2={H - bot} className="grid" /><text x={W * i / 4} y={H - 9} textAnchor="middle">{['30m', '1h', '1h 30m'][i - 1]}</text></g>)}
-      {near && [.25, .5, .75].map(f => { const r = lo + (hi - lo) * f; return <g key={f}><line x1="0" x2={W} y1={y(r)} y2={y(r)} className="grid" /><text x="10" y={y(r) - 6}>{(r / 1e9).toFixed(hi - lo > 2e9 ? 1 : c.target < 2e10 ? 3 : 2)}</text></g>; })}
-      {goal && <line x1="0" x2={W} y1={y(c.target)} y2={y(c.target)} className="goal" />}
-      {big && goal && <text x={W - 12} y={y(c.target) + 22} textAnchor="end" className="goaltxt">Finish line: {fmtSol(c.target)} SOL</text>}
-      <path d={d + `V${H - bot}H0Z`} className="area" /><path d={d} className="line" />
-      {big && trades.filter(t => t.t >= t0 && mine(t)).map((t, i) => <circle key={i} cx={x(t.t)} cy={y(t.r)} r="7" className={t.buy ? 'mb' : 'ms'} />)}
-      <circle cx={x(end.t)} cy={y(end.r)} r={big ? 8 : 5} className="tip" />
-      {at && <g><line x1={x(at.t)} x2={x(at.t)} y1={top} y2={H - bot} className="cross" /><circle cx={x(at.t)} cy={y(at.r)} r="5" className="tip" /></g>}
-    </svg></figure>;
+// Small chart for the feed: 2 hours wide, finish line on top. The line has to touch the top before the right edge.
+export function Flight({ c, trades }) {
+  const ph = phase(c), W = 520, H = 170, top = 12, bot = 4, end = ph === 'open' ? Date.now() / 1000 : ph === 'failed' || ph === 'closed' ? c.created + DURATION : trades.at(-1)?.t ?? c.created, dead = ph === 'failed' || ph === 'closed';
+  const x = t => Math.min(1, Math.max(0, (t - c.created) / DURATION)) * W, y = r => H - bot - r / c.target * (H - top - bot), N = 64, pts = [[0, y(0)]]; let i = 0, r = 0;
+  for (let n = 1; n <= N; n++) { const t = c.created + DURATION * n / N; if (t >= end) break; while (i < trades.length && trades[i].t <= t) r = trades[i++].r; pts.push([x(t), y(r)]); }
+  pts.push([x(end), y(c.reserve)]);
+  const d = pts.map((p, n) => { if (!n) return `M${p[0].toFixed(1)} ${p[1].toFixed(1)}`; const q = pts[n - 1], h = (p[0] - q[0]) / 2; return `C${(q[0] + h).toFixed(1)} ${q[1].toFixed(1)} ${(p[0] - h).toFixed(1)} ${p[1].toFixed(1)} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`; }).join(''), tip = pts.at(-1), id = 'f' + c.id;
+  return <figure className={'flight ' + (dead ? 'dead' : ph === 'open' ? '' : 'home')}><svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Chart of SOL collected. ${fmtSol(c.reserve)} of ${fmtSol(c.target)} SOL so far.`}>
+    <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="currentColor" stopOpacity=".42" /><stop offset="1" stopColor="currentColor" stopOpacity="0" /></linearGradient></defs>
+    {[.25, .5, .75].map(f => <line key={f} x1={W * f} x2={W * f} y1={top} y2={H} className="grid" />)}<line x1="0" x2={W} y1={top} y2={top} className="goal" />
+    <path d={d + `V${H}H0Z`} fill={`url(#${id})`} /><path d={d} className="line" />
+    <circle cx={Math.min(tip[0], W - 9)} cy={tip[1]} r="13" className="halo" /><circle cx={Math.min(tip[0], W - 9)} cy={tip[1]} r="6.5" className="tip" /></svg></figure>;
 }
 // One coin in the feed: who, what, live chart, then one tap to act.
 export function Post({ c, trades = [], pos }) {
