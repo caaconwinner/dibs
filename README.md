@@ -1,4 +1,11 @@
 # Dibs
+Call dibs on a coin. If it doesn't collect enough SOL within 2 hours, your locked SOL comes back, minus the 1% trading fee.
+
+**Status: not audited and not live. The website is a play-money demo.**
+
+The refund maths is formally proven in Lean 4. See [`proofs/`](proofs/README.md) for what that covers, what it doesn't, and how to check it yourself.
+
+## Website
 Runs in demo mode (play money) until every variable below is set in Vercel: Project, Settings, Environment Variables. Then redeploy.
 
 | Name | What |
