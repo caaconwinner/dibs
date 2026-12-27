@@ -36,3 +36,4 @@ table { width:100%; border-collapse:collapse } th,td { padding:9px 20px; text-al
 .views { position:absolute; right:12px; top:12px; display:flex; background:var(--pale); border-radius:99px; padding:3px } .views button { border:0; background:none; border-radius:99px; padding:4px 11px; font-size:13px; font-weight:700 } .views [aria-pressed=true] { background:#fff }
 .flight.big svg { margin-top:-10px }
 @media (max-width:640px) { .views { position:static; width:max-content; margin:6px 14px 0 } .flight figcaption { padding:0 14px } .flight.big svg { margin-top:0 } }
+.seg button { color:var(--mute) } .seg [aria-pressed=true] { color:var(--ink); box-shadow:0 0 0 1.5px var(--ink) } .tradebox { scroll-margin:74px 0 90px }

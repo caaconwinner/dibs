@@ -5,7 +5,9 @@ import { Face, Flight, left, words } from '@/components/coin';
 import { curve, phase, quoteBuy, quoteSell, fmtSol, fmtTok, short, SOL, FEE, MAX_BAG } from '@/lib/curve';
 import { act } from '@/lib/demo';
 export default function CoinPage({ params }) {
-  const { id } = use(params), a = useApp(), d = useDemo(), [data, setData] = useState(null), [err, setErr] = useState(null), cranked = useRef(0); useTick();
+  const { id } = use(params), a = useApp(), d = useDemo(), [data, setData] = useState(null), [err, setErr] = useState(null), cranked = useRef(0), [side, setSide] = useState('buy'), panel = useRef(); useTick();
+  const toSell = useCallback(() => { setSide('sell'); requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })); }, []);
+  const ready = !!(a.live ? data : d); useEffect(() => { if (ready && new URLSearchParams(location.search).get('side') === 'sell') toSell(); }, [ready, toSell]);
   const load = useCallback(() => api(`coin?id=${id}${a.wallet ? '&wallet=' + a.wallet : ''}`).then(x => { setData(x); setErr(null); }).catch(e => setErr(e.message)), [id, a.wallet]);
   useEffect(() => { if (!a.live) return; load(); const i = setInterval(load, 3000); return () => clearInterval(i); }, [a.live, load]);
   const dc = d?.coins.find(c => c.id === id), c = a.live ? data?.coin : dc, trades = (a.live ? data?.trades : dc?.trades) ?? [], pos = (a.live ? data?.position : d?.pos[id]) ?? null, ph = c && phase(c);
@@ -20,20 +22,20 @@ export default function CoinPage({ params }) {
       {ph === 'migrated' && a.live && <p className="pad"><a className="btn" href={`https://raydium.io/swap/?inputMint=sol&outputMint=${c.mint}`} target="_blank" rel="noreferrer">Trade on Raydium</a></p>}
       <section className="trades"><h3 className="sub">Trades</h3>{trades.length ? <table><thead><tr><th>Who</th><th>Side</th><th className="n">SOL</th><th className="n">Tokens</th><th className="n">When</th></tr></thead><tbody>{trades.slice(-25).reverse().map((t, i) => <tr key={t.t + '' + i}><td>{mine(t) ? 'You' : a.live ? short(t.who) : t.who.slice(0, 4) + '…'}</td><td className={t.buy ? 'up' : 'down'}>{t.buy ? 'Buy' : 'Sell'}</td><td className="n">{fmtSol(t.sol)}</td><td className="n">{fmtTok(t.tokens)}</td><td className="n">{ago(t.t)}</td></tr>)}</tbody></table> : <p className="pad muted">No trades yet. The first 10 SOL all sell at the same price.</p>}</section>
     </div><aside className="side">
-      {ph === 'open' ? <Trade c={c} pos={pos} reload={load} /> : <Result c={c} ph={ph} pos={pos} id={id} reload={load} />}
-      {ph === 'open' && pos && (pos.tokens > 0 || pos.owed !== 0) && <Position c={c} pos={pos} />}
+      {ph === 'open' ? <div ref={panel} className="tradebox"><Trade key={side} side={side} setSide={setSide} c={c} pos={pos} reload={load} /></div> : <Result c={c} ph={ph} pos={pos} id={id} reload={load} />}
+      {ph === 'open' && pos && (pos.tokens > 0 || pos.owed !== 0) && <Position c={c} pos={pos} onSell={side === 'buy' ? toSell : null} />}
       {!a.live && ph === 'open' && <div className="panel tools"><h3>Demo controls</h3><p>Skip the wait and see both endings.</p><button className="btn soft wide" onClick={() => { act.skip(id, true); scrollTo({ top: 0 }); }}>Make it migrate</button><button className="btn soft wide" onClick={() => { act.skip(id, false); scrollTo({ top: 0 }); }}>Let the 2 hours run out</button><button className="btn soft wide" onClick={() => { act.close(id, 'Closed in the demo'); scrollTo({ top: 0 }); }}>Close it as admin</button></div>}
     </aside></>;
 }
 const ago = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ? `${s | 0}s` : s < 3600 ? `${s / 60 | 0}m` : `${s / 3600 | 0}h`; };
-function Trade({ c, pos, reload }) {
-  const a = useApp(), d = useDemo(), [side, setSide] = useState('buy'), [v, setV] = useState('0.5'), [busy, setBusy] = useState(false), held = pos?.tokens ?? 0, x = Number(v.replace(',', '.')) || 0;
+function Trade({ c, pos, reload, side, setSide }) {
+  const a = useApp(), d = useDemo(), [v, setV] = useState(side === 'buy' ? '0.5' : '100'), [busy, setBusy] = useState(false), held = pos?.tokens ?? 0, x = Number(v.replace(',', '.')) || 0;
   const purse = a.live ? a.mine?.sol ?? 0 : d.sol, buy = side === 'buy', q = buy ? quoteBuy(c, x * SOL, held) : null, tokens = Math.min(held, Math.floor(held * Math.min(x, 100) / 100)), out = buy ? 0 : quoteSell(c, tokens);
   const go = async () => { if (a.step !== 'ready') return a.next(); setBusy(true);
     try { if (buy) { if (!q.tokens) throw new Error(q.capped ? 'You already hold the 2.5% maximum' : 'Enter an amount'); if (a.live) await a.run('buy', { coin: c.id, sol: q.sol, min: Math.floor(q.tokens * (q.capped ? .97 : .95)) }); else act.buy(c.id, x * SOL); a.say(`Bought ${fmtTok(q.tokens)} ${c.symbol}`); }
       else { if (!tokens) throw new Error('Enter how much to sell'); if (a.live) await a.run('sell', { coin: c.id, tokens, min: Math.floor(out * .95) }); else act.sell(c.id, tokens); a.say(`Sold ${fmtTok(tokens)} ${c.symbol}`); }
       if (a.live) reload(); } catch (e) { a.say(e.message, true); } setBusy(false); };
-  const pick = s => { setSide(s); setV(s === 'buy' ? '0.5' : '100'); };
+  const pick = setSide;
   return <div className="panel"><div className="seg" role="group" aria-label="Buy or sell"><button aria-pressed={buy} onClick={() => pick('buy')}>Buy</button><button aria-pressed={!buy} onClick={() => pick('sell')}>Sell</button></div>
     <label className="field"><span>{buy ? 'SOL to spend' : 'Percent of your bag'}</span><input inputMode="decimal" value={v} onChange={e => setV(e.target.value)} /><i>{buy ? 'SOL' : '%'}</i></label>
     <div className="row quick">{(buy ? ['0.1', '0.5', '1'] : ['25', '50', '100']).map(s => <button key={s} onClick={() => setV(s)}>{s}{buy ? '' : '%'}</button>)}{buy && <button onClick={() => setV(String(Math.floor(Math.min(purse / 1.01, quoteBuy(c, c.target, held).sol) / 1e6) / 1e3))}>Max bag</button>}</div>
@@ -42,9 +44,9 @@ function Trade({ c, pos, reload }) {
     <button className={'btn wide ' + (buy ? '' : 'sell')} disabled={busy || a.step === 'wait' || (!buy && !held && a.step === 'ready')} onClick={go}>{busy ? 'Waiting for Solana…' : a.step !== 'ready' ? stepLabel[a.step] : buy ? `Buy ${c.symbol}` : held ? `Sell ${c.symbol}` : 'Nothing to sell'}</button>
     <p className="muted small">If it fails, you get your SOL back minus fees. If it migrates, you own the token and its risk.</p></div>;
 }
-function Position({ c, pos }) {
+function Position({ c, pos, onSell }) {
   const worth = quoteSell(c, pos.tokens), gain = worth - pos.owed;
-  return <div className="panel"><h3>Your position</h3><dl className="lines"><div><dt>You hold</dt><dd>{fmtTok(pos.tokens)} ({(pos.tokens / 1e13).toFixed(2)}%)</dd></div><div><dt>SOL locked</dt><dd>{fmtSol(Math.max(pos.owed, 0))}</dd></div><div><dt>{gain >= 0 ? 'Pending profit' : 'Down right now'}</dt><dd className={gain >= 0 ? 'up' : 'down'}>{fmtSol(gain)} SOL</dd></div></dl><p className="muted small">Profit is paid only if the coin migrates. If it doesn’t, your locked SOL comes back.</p></div>;
+  return <div className="panel"><h3>Your position</h3><dl className="lines"><div><dt>You hold</dt><dd>{fmtTok(pos.tokens)} ({(pos.tokens / 1e13).toFixed(2)}%)</dd></div><div><dt>SOL locked</dt><dd>{fmtSol(Math.max(pos.owed, 0))}</dd></div><div><dt>{gain >= 0 ? 'Pending profit' : 'Down right now'}</dt><dd className={gain >= 0 ? 'up' : 'down'}>{fmtSol(gain)} SOL</dd></div></dl><p className="muted small">Profit is paid only if the coin migrates. If it doesn’t, your locked SOL comes back.</p>{onSell && pos.tokens > 0 && <button className="btn sell wide" style={{ marginTop: 14 }} onClick={onSell}>Sell {c.symbol}</button>}</div>;
 }
 function Result({ c, ph, pos, id, reload }) {
   const a = useApp(), [busy, setBusy] = useState(false), r = pos?.done, dead = ph === 'failed' || ph === 'closed';
