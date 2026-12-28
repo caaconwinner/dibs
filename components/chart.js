@@ -30,7 +30,7 @@ export default function Chart({ c, trades, mine }) {
     const io = new IntersectionObserver(e => { seen = e[0].isIntersecting; }); io.observe(el);
     const mark = () => setCustom(!!(zoom.current.y || zoom.current.t));
     const setY = (lo, hi) => { const mid = (lo + hi) / 2, half = Math.min(win.goal * 6, Math.max(win.base * .01, (hi - lo) / 2)), m = Math.min(win.goal * 4, Math.max(0, mid)); zoom.current.y = [m - half, m + half]; mark(); };
-    const setT = sec => { const s = win.step, min = s * (s === 600 ? 4 : 10), max = Math.max(min, Math.min(s * win.PW / 2.2, win.age * 1.15)), was = zoom.current.t, to = s === 600 && sec >= max ? null : Math.min(max, Math.max(min, sec)); if (to === was || (to !== null && (sec >= max ? max - (was ?? win.span) < s * 2 : Math.abs(to - (was ?? win.span)) < 1e-6))) return false; // the limit creeps up as time passes, so close counts as there zoom.current.t = to; mark(); return true; };
+    const setT = sec => { const s = win.step, min = s * (s === 600 ? 4 : 10), max = Math.max(min, Math.min(s * win.PW / 2.2, win.age * 1.15)), was = zoom.current.t, to = s === 600 && sec >= max ? null : Math.min(max, Math.max(min, sec)); if (to === was || (to !== null && (sec >= max ? max - (was ?? win.span) < s * 2 : Math.abs(to - (was ?? win.span)) < 1e-6))) return false; /* the limit creeps up as time passes, so close counts as there */ zoom.current.t = to; mark(); return true; };
     const touches = new Map(); let pinch = null;
     const at = e => { const X = e.clientX - el.getBoundingClientRect().left;
       if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
