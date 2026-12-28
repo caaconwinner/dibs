@@ -1,11 +1,13 @@
 'use client';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useApp } from '@/components/app';
 import { curve, phase, DURATION, fmtSol, fmtUsd } from '@/lib/curve';
 const hue = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const tints = [['#FFD23F', '#7A2E00'], ['#F2654B', '#fff'], ['#1C7C54', '#fff'], ['#FFF', '#12335B'], ['#12335B', '#FFD23F'], ['#F7A9C4', '#5B1230']];
 export function Face({ c, size = 56 }) {
-  if (c.image) return <img className="face" src={c.image} alt="" width={size} height={size} style={{ width: size, height: size }} />;
+  const [bad, setBad] = useState(null); // a logo that will not load falls back to the letters
+  if (c.image && bad !== c.image) return <img className="face" src={c.image} alt="" onError={() => setBad(c.image)} referrerPolicy="no-referrer" width={size} height={size} style={{ width: size, height: size }} />;
   const [bg, fg] = tints[hue(c.symbol) % tints.length];
   return <span className="face" aria-hidden="true" style={{ width: size, height: size, background: bg, color: fg, fontSize: size * .42 }}>{c.symbol.slice(0, 2)}</span>;
 }

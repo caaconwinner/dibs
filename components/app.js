@@ -63,7 +63,7 @@ export function Bar({ title, back }) {
   const a = useApp();
   return <><header className="bar">{back && <Link href="/" className="round" aria-label="Back to all coins"><svg viewBox="0 0 24 24" className="ico" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></Link>}<h1>{title}</h1>
     {!a.live ? <DemoPurse /> : a.step === 'ready' ? <button className="purse" onClick={() => a.disconnect()} title="Disconnect wallet"><b>{fmtSol(a.mine.sol)} SOL</b><span>{short(a.wallet)}</span></button> : <button className="btn" disabled={a.step === 'wait'} onClick={a.next}>{stepLabel[a.step]}</button>}</header>
-    {!a.live && <p className="demo">Demo: play money and simulated traders. No real SOL.</p>}</>;
+    {!a.live && <p className="demo">Demo: play money. Coins are real pump.fun coins, but prices and trades here are simulated.</p>}</>;
 }
 export const useDemo = () => useSyncExternalStore(demo.subscribe, demo.snapshot, () => null);
 function DemoPurse() { const s = useDemo(); return <span className="purse"><b>{fmtSol(s?.sol ?? 10 * SOL)} SOL</b><span>play money</span></span>; }
