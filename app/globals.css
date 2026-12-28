@@ -43,3 +43,21 @@ table { width:100%; border-collapse:collapse } th,td { padding:9px 20px; text-al
 .chart figcaption p .muted { margin-left:6px } .stats { grid-template-columns:repeat(3,auto) } @media (max-width:640px) { .stats { grid-template-columns:repeat(3,auto); gap:10px } }
 .heads { display:flex; gap:26px; flex-wrap:wrap } .heads p { white-space:nowrap } .chart .delta { margin-left:8px } .stats { grid-template-columns:auto 1fr; column-gap:40px } @media (max-width:640px) { .chart figcaption b { font-size:24px } .heads { gap:20px; flex-wrap:nowrap } .chart figcaption p .muted { margin-left:4px } .stats { grid-template-columns:auto 1fr; column-gap:28px } }
 .chart figcaption { flex-direction:column; gap:10px } .tools2 { width:100%; justify-content:flex-start } .tools2 > :last-child { margin-left:auto } @media (max-width:640px) { .views button { padding:4px 9px } .tools2 { gap:5px; flex-wrap:nowrap } }
+
+/* phones: the whole coin fits on one screen, chart above, buy and sell always at the bottom */
+.brief,.docknote,.demo .short { display:none }
+@media (max-width:640px) {
+  .demo { padding-inline:14px; font-size:12.5px; white-space:nowrap } .demo .long { display:none } .demo .short { display:inline }
+  .shell:has(.tradebox) { --dock:calc(166px + env(safe-area-inset-bottom)); --top:271px } .shell:has(.tradebox) .rail { display:none } .shell:has(.tradebox) .page { padding-bottom:var(--dock) } .shell:has(.tradebox) ~ .toasts { bottom:auto; top:64px }
+  .shell:has(.tradebox) .bar { min-height:52px; padding-block:5px } .shell:has(.tradebox) .demo { padding-block:5px } .shell:has(.tradebox) .coinhead { padding-block:8px; align-items:center; min-height:58px } .shell:has(.tradebox) .coinhead .face { width:38px!important; height:38px!important; font-size:15px!important } .shell:has(.tradebox) .coinhead h2 { font-size:17px } .shell:has(.tradebox) .coinhead h2,.shell:has(.tradebox) .coinhead p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis } .shell:has(.tradebox) .coinhead p { font-size:13px; color:var(--mute) } .shell:has(.tradebox) .clock b { font-size:18px }
+  .shell:has(.tradebox) .chart figcaption { padding-block:9px 9px } .shell:has(.tradebox) .plot { height:max(120px,calc(100dvh - var(--dock) - var(--top))) }
+  .tradebox { position:fixed; inset:auto 0 0; z-index:4 } .tradebox .panel { border-radius:0; border-top:1px solid var(--line); box-shadow:0 -6px 20px rgba(15,42,74,.08); padding:10px 14px calc(10px + env(safe-area-inset-bottom)); display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-items:center }
+  .tradebox .seg button { padding:5px 8px; min-height:32px } .tradebox .brief { display:grid; font-size:12.5px; line-height:1.4; color:var(--mute); white-space:nowrap; font-variant-numeric:tabular-nums } .tradebox .brief b { color:var(--ink); font-size:14px }
+  .tradebox .quick { grid-column:1/-1; grid-row:2 } .tradebox .quick button { min-height:40px } .tradebox .lines,.tradebox .small { display:none }
+  .tradebox .field { margin:0; grid-row:3 } .tradebox .field span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) } .tradebox .field input { height:48px; padding-block:0 } .tradebox .btn.wide { grid-row:3; height:48px; padding:0 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .docknote { display:block }
+}
+@media (max-width:640px) and (max-height:540px) { .shell:has(.tradebox) { --top:171px } .shell:has(.tradebox) .coinhead,.shell:has(.tradebox) .tools2,.shell:has(.tradebox) .prog { display:none } }
+@media (max-width:640px) { .heads .muted { white-space:nowrap } }
+@media (max-width:374px) { .heads { gap:12px } .chart figcaption { padding-inline:10px } .chart figcaption b { font-size:21px } .chart .delta { margin-left:5px } .views button { padding:4px 7px; font-size:12.5px } .tradebox .panel { padding-inline:10px } .tradebox .brief { font-size:12px } .tradebox .quick button { font-size:12.5px } }
+@media (max-width:340px) { .heads p .muted { display:none } }
