@@ -5,8 +5,7 @@ import { usePathname } from 'next/navigation';
 import { ConnectionProvider, WalletProvider, useWallet } from '@solana/wallet-adapter-react';
 import { Transaction } from '@solana/web3.js';
 import { SOL, fmtSol, short } from '@/lib/curve';
-import { Icon } from './ui';
-import { Flaps } from './flaps';
+import { Icon, Mark, Face } from './ui';
 import * as demo from '@/lib/demo';
 
 const Ctx = createContext(null);
@@ -48,7 +47,7 @@ function Inner({ children }) {
   const v = useMemo(() => ({ cfg, live, usd, wallet, mine, step, next, run, say, refresh, disconnect: w.disconnect }), [cfg, live, usd, wallet, mine, step, run, refresh]); // eslint-disable-line
   const down = !cfg || cfg.mode === 'error';
   return <Ctx.Provider value={v}><Head />
-    {down ? <main className="wrap"><p className={'empty ' + (cfg ? 'down' : '')}>{cfg?.error ?? 'Loading the board…'}</p></main> : children}
+    {down ? <main className="wrap"><p className={'empty ' + (cfg ? 'down' : '')}>{cfg?.error ?? 'Loading…'}</p></main> : children}
     <Tabs />{picker && <Picker close={() => setPicker(false)} />}
     <div className="toasts" role="status" aria-live="polite">{toast && <p className={'toast' + (toast.bad ? ' bad' : '')}>{toast.text}</p>}</div>
   </Ctx.Provider>;
@@ -59,9 +58,15 @@ const here = (path, href) => path === href ? 'page' : undefined;
 function Head() {
   const a = useApp(), path = usePathname(), demo = a.cfg && !a.live && a.cfg.mode !== 'error';
   return <>{demo && <p className="demo"><span className="long">Demo with play money. The coins are real pump.fun coins, but every price and trade here is simulated.</span><span className="short">Demo: real pump.fun coins, simulated trading</span></p>}
-    <header className="head"><Link href="/" className="logo" aria-label="Dibs, live coins"><Flaps text="DIBS" /></Link>
+    <header className="head"><Link href="/" className="logo" aria-label="Dibs, live coins"><img src="/chair.png" alt="" width="40" height="40" /><Mark /></Link>
       <nav aria-label="Main">{links.filter(l => l[0] !== '/launch').map(([h, , t]) => <Link key={h} href={h} aria-current={here(path, h)}>{t}</Link>)}{a.live && a.wallet === a.cfg.admin && <Link href="/admin" aria-current={here(path, '/admin')}>Admin</Link>}</nav>
-      <Link href="/launch" className="btn line small launchbtn">Launch a coin</Link><Purse /></header></>;
+      <Tape /><Link href="/launch" className="btn small launchbtn">Launch a coin</Link><Purse /></header></>;
+}
+// The newest trade anywhere on the street, one line, in the bar at the top.
+function Tape() {
+  const d = useDemo(), a = useApp(); if (a.live || !d) return <span className="tape" />; let t = null, c = null;
+  for (const x of d.coins) { const l = x.trades.at(-1); if (l && !x.completed && (!t || l.t > t.t)) { t = l; c = x; } }
+  return <span className="tape" aria-hidden="true">{t && <Link tabIndex={-1} key={t.t + t.who} href={'/coin/' + c.id}><Face c={c} size={20} /><b>{t.who.slice(0, 4)}</b> <i className={t.buy ? 'up' : 'down'}>{t.buy ? 'bought' : 'sold'}</i> <span className="num">{fmtSol(t.sol, 2)} SOL</span> of <b>{c.symbol}</b></Link>}</span>;
 }
 function Tabs() { const path = usePathname(); return <nav className="tabs" aria-label="Main">{links.map(([h, i, t]) => <Link key={h} href={h} aria-current={here(path, h)} className={i}><Icon n={i} /><span>{i === 'how' ? 'How' : t}</span></Link>)}</nav>; }
 function Purse() {

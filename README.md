@@ -1,4 +1,4 @@
-# Dibs, terminal look
+# Dibs, the street
 A second website for Dibs, on its own branch. The first site, the Solana program and the proofs are on [`main`](https://github.com/caaconwinner/dibs).
 
 Call dibs on a coin. If it doesn't collect enough SOL within 2 hours, your locked SOL comes back, minus the 1% trading fee.

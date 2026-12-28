@@ -3,8 +3,7 @@ import Link from 'next/link';
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, useDemo, useTick, api } from '@/components/app';
 import Chart from '@/components/chart';
-import { Flaps } from '@/components/flaps';
-import { Face, Fill, Gain, Status, Icon, secsLeft, long, ago, lasted } from '@/components/ui';
+import { Face, Fill, Gain, status, Icon, secsLeft, long, ago, lasted } from '@/components/ui';
 import { Cap, Delta } from '@/components/board';
 import { Ticket, Result, ends } from '@/components/trade';
 import { curve, phase, quoteSell, fmtSol, fmtTok, short } from '@/lib/curve';
@@ -24,7 +23,7 @@ export default function CoinPage({ params }) {
   const tabs = [['trades', 'Trades', trades.length], ['holders', 'Holders', own.length], ['bag', 'Your bag'], ['about', 'About']];
   return <main className={'coin' + (open ? ' open' : '')}><header className="strip">
       <Link href="/" className="backlink" aria-label="Back to live coins"><Icon n="back" /></Link><Face c={c} size={44} /><div className="id"><h1>{c.symbol}</h1><p className="mute">{c.name}</p></div>
-      <div className={'timer' + (open && s < 900 ? ' soon' : '')}>{open ? <><Flaps text={long(s)} label={long(s) + ' left to bond'} /><small>left to bond</small></> : <><Status c={c} /><small>{c.completed ? `after ${lasted(c.completed - c.created)}` : ''}</small></>}</div>
+      <div className={'timer sign' + (open ? s < 900 ? ' red' : '' : ph === 'failed' || ph === 'closed' ? ' red' : '')}>{open ? <><b className="num">{long(s)}</b><small>left to bond</small></> : <><b>{status(c).w}</b><small>{c.completed ? `after ${lasted(c.completed - c.created)}` : ''}</small></>}</div>
       <dl className="facts"><div><dt>Market cap</dt><dd><Cap c={c} usd={a.usd} /></dd></div><div className="f-chg"><dt>5 min</dt><dd><Delta v={change(c, trades)} /></dd></div><div className="f-fill"><dt>SOL collected</dt><dd><Fill c={c} /></dd></div><div className="f-more"><dt>Volume</dt><dd className="num">{fmtSol(vol, 0)} SOL</dd></div><div className="f-more"><dt>Holders</dt><dd className="num">{own.length}</dd></div><div className="f-more"><dt>Since launch</dt><dd className="num">{k.rise(c.reserve).toFixed(2)}x</dd></div></dl></header>
     <div className="desk"><div className="left"><Chart key={c.id} c={c} trades={trades} mine={mine} />
       {!a.live && open && <div className="phoneonly panel skip"><h2>Skip the wait</h2><button className="btn line" onClick={() => { act.skip(id, true); scrollTo(0, 0); }}>Make it bond</button><button className="btn line" onClick={() => { act.skip(id, false); scrollTo(0, 0); }}>Let time run out</button></div>}

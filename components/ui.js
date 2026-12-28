@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { curve, phase, DURATION, SOL, fmtSol } from '@/lib/curve';
-const hue = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7), tints = ['#FF7A2F', '#E9DCC0', '#6FC9B4', '#F2B6C6', '#C9D66B', '#9DB4E8'];
+const hue = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7), tints = ['#E8B64C', '#D9D4C5', '#7FB8A4', '#C98A8A', '#A9B26B', '#8EA3C4'];
 export function Face({ c, size = 40 }) {
   const [bad, setBad] = useState(null), st = { width: size, height: size }; // a logo that will not load falls back to letters
   if (c.image && bad !== c.image) return <img className="face" src={c.image} alt="" onError={() => setBad(c.image)} referrerPolicy="no-referrer" width={size} height={size} style={st} />;
@@ -12,17 +12,17 @@ const two = n => String(n).padStart(2, '0');
 // 1:42 h while there is time, 09:58 min when it gets close
 export const clock = s => s >= 600 ? { t: `${Math.floor(s / 3600)}:${two(Math.floor(s % 3600 / 60))}`, u: 'h' } : { t: `${two(Math.floor(s / 60))}:${two(s % 60)}`, u: 'min' };
 export const long = s => `${Math.floor(s / 3600)}:${two(Math.floor(s % 3600 / 60))}:${two(s % 60)}`;
-export const lasted = s => { const m = Math.max(1, Math.round(s / 60)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+export const lasted = s => { const m = Math.max(1, Math.round(s / 60)); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
 export const ago = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ? `${s | 0}s` : s < 3600 ? `${s / 60 | 0}m` : `${s / 3600 | 0}h`; };
 // one word for where a coin stands
 export function status(c) {
   const p = phase(c), f = c.reserve / c.target, s = secsLeft(c), age = Date.now() / 1000 - c.created;
   if (p === 'migrated' || p === 'completed') return { k: 'bonded', w: p === 'completed' ? 'Bonding' : 'Bonded' };
   if (p === 'failed') return { k: 'refund', w: 'Refunded' }; if (p === 'closed') return { k: 'refund', w: 'Closed' };
-  if (f >= .65) return { k: 'hot', w: 'Almost bonded' }; if (s < 900) return { k: 'last', w: 'Last call' }; if (age < 900) return { k: 'new', w: 'New' }; return { k: 'open', w: 'Open' };
+  if (f >= .65) return { k: 'hot', w: 'Nearly there' }; if (s < 900) return { k: 'last', w: 'Last call' }; if (age < 900) return { k: 'new', w: 'New' }; return { k: 'open', w: 'Open' };
 }
 export const Status = ({ c }) => { const s = status(c); return <span className={'status ' + s.k}>{s.w}</span>; };
-export function Fill({ c, words }) { const f = Math.min(1, c.reserve / c.target); return <span className="fillbar"><span className="num"><b>{fmtSol(c.reserve, 1)}</b> <span className="mute">of {fmtSol(c.target, 0)} SOL{words}</span></span><span className={'track ' + (f >= 1 ? 'done' : '')}><i style={{ transform: `scaleX(${f})` }} /></span></span>; }
+export function Fill({ c, words }) { const f = Math.min(1, c.reserve / c.target); return <span className="fillbar"><span className="num"><b>{fmtSol(c.reserve, 1)}</b> <span className="mute">of {fmtSol(c.target, 0)} SOL{words}</span></span><span className="track"><i style={{ width: f * 100 + '%' }} /></span></span>; }
 // Two hours wide, bond line at the top.
 export function Spark({ c, trades, w = 150, h = 40 }) {
   const end = phase(c) === 'open' ? 0 : c.completed || c.created + DURATION, n = trades.length;
@@ -35,3 +35,9 @@ export const Icon = ({ n }) => <svg viewBox="0 0 24 24" className="ico" aria-hid
 
 // A win or a loss in SOL. Less than the last digit shown counts as even.
 export function Gain({ v, d = 2, bare }) { const n = Math.abs(v / 1e9), z = n < .5 / 10 ** d, t = n.toLocaleString('en-US', { maximumFractionDigits: d }); return <b className={'num ' + (z ? '' : v > 0 ? 'up' : 'down')}>{z ? '' : v > 0 ? '+' : '−'}{z ? 0 : t}{bare ? '' : ' SOL'}</b>; }
+
+// DIBS the way people write it on cardboard: by hand, with a fat marker.
+const strokes = ['M31 20C27 58 27 100 31 140', 'M15 27C70 10 116 40 113 80C110 124 64 146 18 136', 'M154 22C150 60 151 100 156 139', 'M203 20C198 60 199 100 203 141', 'M188 27C230 8 264 25 259 52C255 74 228 79 203 79', 'M203 79C250 70 278 90 273 114C268 141 224 148 187 137', 'M378 41C360 12 313 15 313 47C313 77 378 74 380 108C381 147 322 151 303 117'];
+export const Mark = ({ className = '' }) => <svg viewBox="0 2 396 156" className={'mark ' + className} role="img" aria-label="Dibs">{strokes.map((d, i) => <path key={i} d={d} />)}</svg>;
+// The cardboard tag on every coin you are in.
+export const Tag = () => <span className="tag" title="You are in this one"><Mark /></span>;

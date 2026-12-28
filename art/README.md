@@ -1,0 +1,1 @@
+The 3D pictures on the site are made with Blender from these scripts (chair, street, coins, signs). `street.py --mode wait|bond|back` picks the scene. Paths inside point to the machine they were made on.

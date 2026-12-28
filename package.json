@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@coral-xyz/anchor": "0.32.1",
-    "@fontsource-variable/archivo": "^6.0.1",
+    "@fontsource-variable/overpass": "^6.0.1",
     "@solana/spl-token": "0.4.15",
     "@solana/wallet-adapter-base": "0.9.28",
     "@solana/wallet-adapter-react": "0.15.40",

@@ -4,7 +4,7 @@ import { useApp } from './app';
 import { curve, phase, fmtUsd, fmtPrice } from '@/lib/curve';
 import { candles, entry } from '@/lib/stats';
 const STEPS = [['1s', 1, '1 second'], ['15s', 15, '15 seconds'], ['1m', 60, '1 minute'], ['5m', 300, '5 minutes'], ['10m', 600, '10 minutes']];
-const C = { up: '#26C97A', down: '#FF4D5E', bond: '#FF6B1A', text: '#A3A9AE', grid: '#1B1E20', line: '#F4F4F0' };
+const C = { up: '#2EBD85', down: '#F0554D', bond: '#F4C430', text: '#A2A5AA', grid: '#212225', line: '#F2F1EA' };
 const hm = (t, s) => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', ...(s && { second: '2-digit' }), hour12: false });
 const big = x => x >= 1e6 ? (x / 1e6).toFixed(2) + 'M' : x >= 1e3 ? (x / 1e3).toFixed(2) + 'K' : x.toFixed(1);
 export default function Chart({ c, trades, mine }) {
@@ -16,7 +16,7 @@ export default function Chart({ c, trades, mine }) {
     let dead = false, chart; const S = R.current;
     import('lightweight-charts').then(L => {
       if (dead) return; S.L = L; const phone = matchMedia('(max-width: 760px)').matches;
-      chart = S.chart = L.createChart(box.current, { autoSize: true, layout: { background: { color: 'transparent' }, textColor: C.text, fontFamily: '"Archivo Variable", system-ui, sans-serif', fontSize: 12, attributionLogo: true }, grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } }, crosshair: { mode: L.CrosshairMode.Normal, vertLine: { color: '#6B7176', labelBackgroundColor: '#33383C' }, horzLine: { color: '#6B7176', labelBackgroundColor: '#33383C' } }, rightPriceScale: { borderColor: '#2A2E31', scaleMargins: { top: .12, bottom: .22 } }, timeScale: { borderColor: '#2A2E31', timeVisible: true, rightOffset: 5, barSpacing: 9, minBarSpacing: 1.5, maxBarSpacing: phone ? 22 : 34, tickMarkFormatter: (t, type) => type < 3 ? new Date(t * 1000).toLocaleDateString([], { day: 'numeric', month: 'short' }) : hm(t, type === 4) }, localization: { timeFormatter: t => hm(t, true) }, handleScroll: { vertTouchDrag: false } });
+      chart = S.chart = L.createChart(box.current, { autoSize: true, layout: { background: { color: 'transparent' }, textColor: C.text, fontFamily: '"Overpass Variable", system-ui, sans-serif', fontSize: 12, attributionLogo: true }, grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } }, crosshair: { mode: L.CrosshairMode.Normal, vertLine: { color: '#777A80', labelBackgroundColor: '#3A3C41' }, horzLine: { color: '#777A80', labelBackgroundColor: '#3A3C41' } }, rightPriceScale: { borderColor: '#303236', scaleMargins: { top: .12, bottom: .22 } }, timeScale: { borderColor: '#303236', timeVisible: true, rightOffset: 5, barSpacing: 9, minBarSpacing: 1.5, maxBarSpacing: phone ? 22 : 34, tickMarkFormatter: (t, type) => type < 3 ? new Date(t * 1000).toLocaleDateString([], { day: 'numeric', month: 'short' }) : hm(t, type === 4) }, localization: { timeFormatter: t => hm(t, true) }, handleScroll: { vertTouchDrag: false } });
       S.vol = chart.addSeries(L.HistogramSeries, { priceScaleId: '', priceFormat: { type: 'custom', formatter: v => v.toFixed(2) }, lastValueVisible: false, priceLineVisible: false }); S.vol.priceScale().applyOptions({ scaleMargins: { top: .84, bottom: 0 } });
       chart.subscribeCrosshairMove(p => { const b = p.time && S.main ? p.seriesData.get(S.main) : null; setLeg(b ? { ...S.byTime?.get(p.time) } : null); });
       setReady(x => x + 1);
@@ -26,15 +26,15 @@ export default function Chart({ c, trades, mine }) {
   // candles or line
   useEffect(() => {
     const S = R.current; if (!S.chart) return; if (S.main) S.chart.removeSeries(S.main);
-    const common = { priceFormat: { type: 'custom', minMove: .01, formatter: v => R.current.show(v) }, autoscaleInfoProvider: base => { const r = base(), t = R.current.top; if (r?.priceRange && t) r.priceRange.maxValue = Math.max(r.priceRange.maxValue, t * 1.03); return r; } };
-    S.main = kind === 'candles' ? S.chart.addSeries(S.L.CandlestickSeries, { upColor: C.up, downColor: C.down, wickUpColor: C.up, wickDownColor: C.down, borderVisible: false, ...common }) : S.chart.addSeries(S.L.AreaSeries, { lineColor: C.line, lineWidth: 2, topColor: 'rgba(244,244,240,.18)', bottomColor: 'rgba(244,244,240,0)', ...common });
+    const common = { priceFormat: { type: 'custom', minMove: .01, formatter: v => R.current.show(v) }, autoscaleInfoProvider: base => { const r = base(), t = R.current.top; if (r?.priceRange) { const q = r.priceRange, mid = (q.maxValue + q.minValue) / 2; if (t) q.maxValue = Math.max(q.maxValue, t * 1.03); if (q.maxValue - q.minValue < mid * .06) { q.maxValue = mid * 1.05; q.minValue = mid * .97; } } return r; } };
+    S.main = kind === 'candles' ? S.chart.addSeries(S.L.CandlestickSeries, { upColor: C.up, downColor: C.down, wickUpColor: C.up, wickDownColor: C.down, borderVisible: false, ...common }) : S.chart.addSeries(S.L.AreaSeries, { lineColor: C.line, lineWidth: 2, topColor: 'rgba(242,241,234,.16)', bottomColor: 'rgba(242,241,234,0)', ...common });
     S.marks = S.L.createSeriesMarkers(S.main, []); S.key = null; S.bondLine = S.entryLine = null; setReady(x => x + 1);
   }, [kind, ready > 0]); // eslint-disable-line
   // data: only the newest candle is touched while trading goes on
   const last = trades.at(-1), clock = over ? 0 : Math.floor(Date.now() / 1000 / secs);
   useEffect(() => {
     const S = R.current; if (!S.main) return; const end = over ? c.completed || last?.t : Date.now() / 1000, bars = candles(c, trades, secs, end), key = [c.id, c.created, secs, rate, kind].join('|');
-    const m = b => kind === 'candles' ? { time: b.time, open: b.open * rate, high: b.high * rate, low: b.low * rate, close: b.close * rate } : { time: b.time, value: b.close * rate }, v = b => ({ time: b.time, value: b.vol, color: b.up * 2 >= b.vol ? 'rgba(38,201,122,.38)' : 'rgba(255,77,94,.38)' });
+    const m = b => kind === 'candles' ? { time: b.time, open: b.open * rate, high: b.high * rate, low: b.low * rate, close: b.close * rate } : { time: b.time, value: b.close * rate }, v = b => ({ time: b.time, value: b.vol, color: b.up * 2 >= b.vol ? 'rgba(46,189,133,.4)' : 'rgba(240,85,77,.4)' });
     S.byTime = new Map(bars.map(b => [b.time, b])); S.bars = bars;
     if (S.key === key && bars.length >= S.n) for (let i = S.n - 1; i < bars.length; i++) { S.main.update(m(bars[i])); S.vol.update(v(bars[i])); }
     else { const fresh = S.key?.split('|').slice(0, 3).join() !== key.split('|').slice(0, 3).join(), ts = S.chart.timeScale(), keep = fresh ? null : ts.getVisibleLogicalRange(); S.main.setData(bars.map(m)); S.vol.setData(bars.map(v)); S.chart.timeScale().applyOptions({ secondsVisible: secs < 60 });
@@ -46,8 +46,8 @@ export default function Chart({ c, trades, mine }) {
   // lines: where it bonds, and what you paid
   const paid = entry(trades, mine);
   useEffect(() => { const S = R.current; if (!S.main) return; const D = S.L.LineStyle.Dashed;
-    S.bondLine && S.main.removePriceLine(S.bondLine); S.bondLine = S.main.createPriceLine({ price: top, color: C.bond, lineWidth: 2, lineStyle: D, axisLabelVisible: true, axisLabelTextColor: '#111', title: 'Bonds here' });
-    S.entryLine && S.main.removePriceLine(S.entryLine); S.entryLine = paid ? S.main.createPriceLine({ price: paid * rate, color: '#F6EAD2', lineWidth: 1, lineStyle: D, axisLabelVisible: true, axisLabelTextColor: '#111', title: 'You paid' }) : null;
+    S.bondLine && S.main.removePriceLine(S.bondLine); S.bondLine = S.main.createPriceLine({ price: top, color: C.bond, lineWidth: 1, lineStyle: D, axisLabelVisible: true, axisLabelTextColor: '#111', title: 'Bonds here' });
+    S.entryLine && S.main.removePriceLine(S.entryLine); S.entryLine = paid ? S.main.createPriceLine({ price: paid * rate, color: '#D9A866', lineWidth: 1, lineStyle: D, axisLabelVisible: true, axisLabelTextColor: '#111', title: 'You paid' }) : null;
   }, [ready, top, paid, rate, kind]);
   useEffect(() => { const s = R.current.chart?.priceScale('right'); if (!s) return; if (auto) s.applyOptions({ autoScale: true }); else s.applyOptions({ autoScale: false }); }, [auto, bond, secs, ready]);
   useEffect(() => { R.current.main?.applyOptions({}); R.current.chart?.applyOptions({ localization: { timeFormatter: t => hm(t, true) } }); }, [mode]);
