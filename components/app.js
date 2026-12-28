@@ -61,11 +61,15 @@ function Rail() {
 }
 export function Bar({ title, back }) {
   const a = useApp();
-  return <><header className="bar">{back && <Link href="/" className="round" aria-label="Back to all coins"><svg viewBox="0 0 24 24" className="ico" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></Link>}<h1>{title}</h1>
+  return <><header className="bar">{back && <Link href="/" className="round" aria-label="Back to all coins"><svg viewBox="0 0 24 24" className="ico" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></Link>}<h1>{title}</h1><Theme />
     {!a.live ? <DemoPurse /> : a.step === 'ready' ? <button className="purse" onClick={() => a.disconnect()} title="Disconnect wallet"><b>{fmtSol(a.mine.sol)} SOL</b><span>{short(a.wallet)}</span></button> : <button className="btn" disabled={a.step === 'wait'} onClick={a.next}>{stepLabel[a.step]}</button>}</header>
     {!a.live && <p className="demo"><span className="long">Demo: play money. Coins are real pump.fun coins, but prices and trades here are simulated.</span><span className="short">Demo: real pump.fun coins, simulated trading</span></p>}</>;
 }
 export const useDemo = () => useSyncExternalStore(demo.subscribe, demo.snapshot, () => null);
+function Theme() { // follows the device until the visitor picks one
+  const flip = () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', t === 'dark' ? '#07111D' : '#8EC5F5')); try { localStorage.setItem('dibs-theme', t); } catch {} };
+  return <button className="theme" onClick={flip} aria-label="Switch between light and dark" title="Light or dark"><svg viewBox="0 0 24 24" className="ico moon" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z" /></svg><svg viewBox="0 0 24 24" className="ico sun" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" /></svg></button>;
+}
 function DemoPurse() { const s = useDemo(); return <span className="purse"><b>{fmtSol(s?.sol ?? 10 * SOL)} SOL</b><span>play money</span></span>; }
 function Picker({ close }) {
   const { wallets, select, connect, wallet } = useWallet(), a = useApp(), ref = useRef(), seen = wallets.filter(w => w.readyState === 'Installed' || w.readyState === 'Loadable');
