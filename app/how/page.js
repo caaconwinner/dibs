@@ -9,7 +9,7 @@ export default function How() {
   return <><div className="mid how"><Bar title="How it works" />
     <section className="pad"><h2>What happens to your SOL</h2><p>A coin has 2 hours to collect 85 SOL. If it does, it migrates to Raydium. If it doesn’t, the locked SOL goes back.</p>
       <div className="tablebox"><table><thead><tr><th scope="col">You</th><th scope="col">It migrates</th><th scope="col">It doesn’t</th></tr></thead><tbody>
-        <tr><th scope="row"><a href="#hold-fails">Hold</a></th><td>You own the coins. Then: ?</td><td>Your SOL comes back</td></tr>
+        <tr><th scope="row"><a href="#hold-fails">Hold</a></th><td>You get the tokens</td><td>Your SOL comes back</td></tr>
         <tr><th scope="row"><a href="#profit-wins">Sell in profit</a></th><td className="up">SOL back, plus profit</td><td>SOL back, no profit</td></tr>
         <tr><th scope="row"><a href="#even">Sell even</a></th><td>Your SOL comes back</td><td>Your SOL comes back</td></tr>
         <tr><th scope="row"><a href="#loss-wins">Sell at a loss</a></th><td className="down">You take the loss</td><td>All your SOL comes back</td></tr></tbody></table></div>
