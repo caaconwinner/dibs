@@ -8,6 +8,7 @@ import { act } from '@/lib/demo';
 export default function CoinPage({ params }) {
   const { id } = use(params), a = useApp(), d = useDemo(), [data, setData] = useState(null), [err, setErr] = useState(null), cranked = useRef(0), [side, setSide] = useState('buy'), panel = useRef(); useTick();
   const toSell = useCallback(() => { setSide('sell'); requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })); }, []);
+  useEffect(() => { if (!location.search.includes('side=sell')) scrollTo(0, 0); }, [id]); // the sticky bar stops Next from doing this
   const ready = !!(a.live ? data : d); useEffect(() => { if (ready && new URLSearchParams(location.search).get('side') === 'sell') toSell(); }, [ready, toSell]);
   const load = useCallback(() => api(`coin?id=${id}${a.wallet ? '&wallet=' + a.wallet : ''}`).then(x => { setData(x); setErr(null); }).catch(e => setErr(e.message)), [id, a.wallet]);
   useEffect(() => { if (!a.live) return; load(); const i = setInterval(load, 3000); return () => clearInterval(i); }, [a.live, load]);

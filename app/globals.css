@@ -41,3 +41,4 @@ table { width:100%; border-collapse:collapse } th,td { padding:9px 20px; text-al
 @media (max-width:960px) { .split > .chart { order:0 } }
 .chart figcaption p .muted { margin-left:6px } .stats { grid-template-columns:repeat(3,auto) } @media (max-width:640px) { .stats { grid-template-columns:repeat(3,auto); gap:10px } }
 .heads { display:flex; gap:26px; flex-wrap:wrap } .heads p { white-space:nowrap } .chart .delta { margin-left:8px } .stats { grid-template-columns:auto 1fr; column-gap:40px } @media (max-width:640px) { .chart figcaption b { font-size:24px } .heads { gap:20px; flex-wrap:nowrap } .chart figcaption p .muted { margin-left:4px } .stats { grid-template-columns:auto 1fr; column-gap:28px } }
+.chart figcaption { flex-direction:column; gap:10px } .tools2 { width:100%; justify-content:flex-start } .tools2 > :last-child { margin-left:auto } @media (max-width:640px) { .views button { padding:4px 9px } .tools2 { gap:5px; flex-wrap:nowrap } }

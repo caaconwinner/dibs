@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { curve, phase, DURATION, fmtSol } from '@/lib/curve';
+import { useApp } from '@/components/app';
+import { curve, phase, DURATION, fmtSol, fmtUsd } from '@/lib/curve';
 const hue = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const tints = [['#FFD23F', '#7A2E00'], ['#F2654B', '#fff'], ['#1C7C54', '#fff'], ['#FFF', '#12335B'], ['#12335B', '#FFD23F'], ['#F7A9C4', '#5B1230']];
 export function Face({ c, size = 56 }) {
@@ -27,10 +28,10 @@ export function Flight({ c, trades }) {
 }
 // One coin in the feed: who, what, live chart, then one tap to act.
 export function Post({ c, trades = [], pos }) {
-  const ph = phase(c), k = curve(c.target), href = '/coin/' + c.id, up = ph === 'open' || ph === 'completed' || ph === 'migrated';
+  const { usd } = useApp(), ph = phase(c), k = curve(c.target), cap = k.cap(c.reserve), href = '/coin/' + c.id, up = ph === 'open' || ph === 'completed' || ph === 'migrated';
   return <article className="post"><Link href={href} tabIndex={-1} aria-hidden="true"><Face c={c} size={42} /></Link><div className="grow">
     <p className="who"><Link href={href}><b>{c.name}</b></Link> <span className="muted">{ph === 'open' ? left(c) + ' left' : words[ph]}</span></p>{c.description && <p>{c.description}</p>}
     <Link href={href} className="embed"><span className="row"><span className="grow"><b>{c.symbol}</b><span className={'chip ' + ph}>{fmtSol(c.reserve, 1)} of {fmtSol(c.target, 1)} SOL</span></span><span className="gain"><b className={up ? 'up' : 'muted'}>{k.rise(c.reserve).toFixed(2)}x</b><span className="muted">since launch</span></span></span>
       {trades.length > 0 ? <Flight c={c} trades={trades} /> : <span className="fill"><i style={{ width: c.reserve / c.target * 100 + '%' }} /></span>}</Link>
-    <div className="row acts"><span className="grow muted">{pos ? pos.owed >= 0 ? <><b>{fmtSol(pos.owed)} SOL</b> locked</> : <><b>{fmtSol(-pos.owed)} SOL</b> pending profit</> : `Market cap ${k.cap(c.reserve).toFixed(0)} SOL`}</span>{ph === 'open' ? <>{pos?.tokens > 0 && <Link href={href + '?side=sell'} className="btn sell">Sell</Link>}<Link href={href} className="btn">Buy</Link></> : <Link href={href} className="btn soft">See result</Link>}</div></div></article>;
+    <div className="row acts"><span className="grow muted">{pos ? pos.owed >= 0 ? <><b>{fmtSol(pos.owed)} SOL</b> locked</> : <><b>{fmtSol(-pos.owed)} SOL</b> pending profit</> : usd ? <>Market cap <b>{fmtUsd(cap * usd)}</b> ({cap.toFixed(0)} SOL)</> : `Market cap ${cap.toFixed(0)} SOL`}</span>{ph === 'open' ? <>{pos?.tokens > 0 && <Link href={href + '?side=sell'} className="btn sell">Sell</Link>}<Link href={href} className="btn">Buy</Link></> : <Link href={href} className="btn soft">See result</Link>}</div></div></article>;
 }

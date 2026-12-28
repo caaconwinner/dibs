@@ -25,6 +25,8 @@ function Inner({ children }) {
   const say = useCallback((text, bad) => { setToast({ text, bad }); clearTimeout(hide.current); hide.current = setTimeout(() => setToast(null), 6000); }, []);
   useEffect(() => { api('config').then(setCfg).catch(e => setCfg({ mode: 'error', error: e.message }));
     const e = new URLSearchParams(location.search).get('login'); if (e) { say({ young: 'Your X account must be at least 1 month old.', cancelled: 'X login was cancelled.', failed: 'X login did not work. Try again.' }[e] ?? 'X login did not work.', true); history.replaceState(null, '', location.pathname); } }, [say]);
+  const [usd, setUsd] = useState(null); // dollars per SOL; everything falls back to SOL without it
+  useEffect(() => { const f = () => { if (!document.hidden) api('price').then(p => setUsd(p.usd || null)).catch(() => {}); }; f(); const i = setInterval(f, 60000); return () => clearInterval(i); }, []);
   const live = cfg?.mode === 'live';
   const refresh = useCallback(async () => { if (!live) return; const x = await api('x/me'); setMe(x); setMine(wallet ? await api('mine?wallet=' + wallet) : null); }, [live, wallet]);
   useEffect(() => { refresh().catch(() => {}); const i = setInterval(() => refresh().catch(() => {}), 15000); return () => clearInterval(i); }, [refresh]);
@@ -41,7 +43,7 @@ function Inner({ children }) {
     if (step === 'link') try { await run('link'); say('Wallet linked. You can trade now.'); } catch (e) { say(e.message, true); }
     if (step === 'mismatch') say('This wallet is linked to a different X account. Log in with that account, or use another wallet.', true);
   };
-  const v = useMemo(() => ({ cfg, live, wallet, mine, step, next, run, say, refresh, disconnect: w.disconnect }), [cfg, live, wallet, mine, step, run, refresh]); // eslint-disable-line
+  const v = useMemo(() => ({ cfg, live, usd, wallet, mine, step, next, run, say, refresh, disconnect: w.disconnect }), [cfg, live, usd, wallet, mine, step, run, refresh]); // eslint-disable-line
   return <Ctx.Provider value={v}>
     <div className="shell"><Rail />
       {!cfg || cfg.mode === 'error' ? <main className="page"><div className="mid"><p className={cfg ? 'pad down' : 'pad muted'}>{cfg?.error ?? 'Loading coins…'}</p></div></main> : <main className="page">{children}</main>}</div>
