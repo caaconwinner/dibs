@@ -1,60 +1,44 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { fmtTok } from '@/lib/curve';
-const FONT = '"Plus Jakarta Sans Variable",system-ui,sans-serif', D = 'M9 4h9c12 0 19 6.5 19 16s-7 16-19 16H9c-3.5 0-5-1.5-5-5V9c0-3.5 1.5-5 5-5Z';
-const LIGHT = { ink: '#0F2A4A', mute: '#4A6482', line: '#CFE3F5', box: '#E4F1FD', blue: '#2B7FD4', up: '#12935F', down: '#E04A33', grey: '#8398AF', body: '#0F2A4A', eye: '#fff', tint: 'rgba(18,147,95,.10)', card: '#fff' };
-const DARK = { ink: '#EAF3FC', mute: '#9BB3CC', line: '#23394F', box: '#1B3049', blue: '#4C9FEA', up: '#2FBF86', down: '#F2614B', grey: '#7F95AD', body: '#BFE0FF', eye: '#0E1C2C', tint: 'rgba(47,191,134,.12)', card: '#0E1C2C' };
+import { Icon } from './ui';
+const F = '"Archivo Variable",system-ui,sans-serif', P = { ink: '#F4F4F0', mute: '#A3A9AE', line: '#2E3336', tile: '#1D2022', up: '#26C97A', down: '#FF4D5E', bond: '#FF6B1A', paper: '#F6EAD2', dark: '#17181A', grey: '#7B8287' };
 const clamp = x => Math.max(0, Math.min(1, x)), ease = x => { x = clamp(x); return x * x * (3 - 2 * x); };
 // price between the fixed points, with a little life in it that is always zero at the points themselves
 function price(pts, x) { let i = 1; while (i < pts.length - 1 && pts[i][0] < x) i++; const [a, v] = pts[i - 1], [b, w] = pts[i], u = clamp((x - a) / (b - a)); return v + (w - v) * ease(u) + Math.sin(u * Math.PI * 5) * Math.sin(u * Math.PI) * (v === w ? 0 : .13) * Math.min(2, Math.max(v, w) - .6); }
-export function draw(g, W, H, c, time, P) {
-  let i = c.steps.findLastIndex(q => q.s <= time); if (i < 0) i = 0; const s = c.steps[i], before = c.steps[i - 1] ?? { ...s, x: 0 }, u = clamp((time - s.s) / s.d), X = before.x + (s.x - before.x) * ease(u / .92);
-  const pad = 12, bh = 62, by = H - bh - pad, top = 40, bot = by - 26, L = 16, R = W - 16, x = q => L + q * (R - L), y = v => bot - (v - .5) / (c.high - .5) * (bot - top), last = i === c.steps.length - 1;
+function draw(g, W, H, c, time) {
+  let i = c.steps.findLastIndex(q => q.s <= time); if (i < 0) i = 0; const s = c.steps[i], before = c.steps[i - 1] ?? { ...s, x: 0 }, u = clamp((time - s.s) / s.d), X = before.x + (s.x - before.x) * ease(u / .92), last = i === c.steps.length - 1;
+  const bh = 74, by = H - bh, top = 26, bot = by - 34, L = 4, x = q => L + q * (W - L * 2), y = v => bot - (v - .5) / (c.high - .5) * (bot - top), font = (w, z, st = 100) => { g.font = `${w} ${z}px ${F}`; g.fontStretch = st < 100 ? 'semi-condensed' : 'normal'; };
   g.clearRect(0, 0, W, H); g.textBaseline = 'middle'; g.lineCap = g.lineJoin = 'round';
-  // after migration the coin lives on Raydium
-  if (c.hold && X >= c.end - .001) { g.fillStyle = P.tint; g.fillRect(x(c.end), 4, R - x(c.end), bot); g.fillStyle = P.up; g.font = `700 12.5px ${FONT}`; g.textAlign = 'right'; g.fillText('On Raydium', R - 8, bot - 8); const k = last ? ease(u / .2) : 0, m = (x(c.end) + R) / 2, h = (4 + bot) / 2; if (k) { g.save(); g.globalAlpha = k; g.translate(m, h - 6 + Math.sin(time * 3) * 3); g.scale(.6 + .4 * k, .6 + .4 * k); g.textAlign = 'center'; g.fillStyle = P.ink; g.font = `800 ${Math.min(130, (bot - 4) * .72)}px ${FONT}`; g.fillText('?', 0, 0); g.restore(); } }
-  g.strokeStyle = P.line; g.lineWidth = 1.5; g.beginPath(); g.moveTo(L, bot + 4); g.lineTo(R, bot + 4); g.stroke();
-  const F = y(c.top); g.strokeStyle = P.ink; g.lineWidth = 2; g.setLineDash([7, 6]); g.beginPath(); g.moveTo(L, F); g.lineTo(c.hold ? x(c.end) : R, F); g.stroke(); g.setLineDash([]); g.font = `700 12.5px ${FONT}`; g.textAlign = 'left'; g.fillStyle = P.ink; g.fillText('85 SOL: it migrates', L, F + 14);
-  g.fillStyle = P.mute; g.font = `600 12px ${FONT}`; g.fillText('Start', L, bot + 15); if (!c.hold) { g.textAlign = 'right'; g.fillText('2 hours', R, bot + 15); }
-  // price line
-  const dead = !c.migrates && X >= .999, won = c.migrates && X >= c.end - .001, col = dead ? P.grey : won ? P.up : P.blue, pts = []; for (let q = 0; q < X; q += .006) pts.push([x(q), y(price(c.pts, q))]); pts.push([x(X), y(price(c.pts, X))]); const [tx, ty] = pts.at(-1);
-  g.beginPath(); pts.forEach((q, n) => n ? g.lineTo(...q) : g.moveTo(...q)); g.strokeStyle = col; g.lineWidth = 3; g.stroke(); g.lineTo(tx, bot + 3); g.lineTo(L, bot + 3); g.closePath(); const f = g.createLinearGradient(0, top, 0, bot); f.addColorStop(0, col + '55'); f.addColorStop(1, col + '08'); g.fillStyle = f; g.fill();
-  const mark = (q, t, C, n) => { const k = i > n ? 1 : i === n ? ease(u / .18) : 0; if (!k) return; const a = x(q), b = y(price(c.pts, q)); g.globalAlpha = k; g.beginPath(); g.arc(a, b, 11 * k, 0, 7); g.fillStyle = C; g.fill(); g.lineWidth = 2.5; g.strokeStyle = P.card; g.stroke(); g.fillStyle = '#fff'; g.font = `800 12px ${FONT}`; g.textAlign = 'center'; g.fillText(t, a, b + .5); g.globalAlpha = 1; };
-  // the D, happy or sad
-  const sad = dead || (!c.hold && i >= c.steps.length - 2 && c.net < -.05) || (s.x > before.x && price(c.pts, s.x) < price(c.pts, before.x)), glad = !sad && !(c.hold && last) && (won || (i > 1 && price(c.pts, s.x) > price(c.pts, before.x) + .05)), sc = .8; g.save(); g.translate(Math.min(tx, R - 14), ty - 15); g.rotate(glad ? -.16 : sad ? .16 : 0); g.scale(sc, sc); g.translate(-20.5, -36); g.fillStyle = dead ? P.grey : P.body; g.fill(new Path2D(D)); g.strokeStyle = g.fillStyle = P.eye; g.lineWidth = 2.2; for (const E of [17, 27]) { g.beginPath(); if (glad) { g.arc(E, 18.5, 2.8, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); } else { g.arc(E, 18, 2.6, 0, 7); g.fill(); } } if (sad) { g.beginPath(); g.arc(22, 27.5, 2.8, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); } g.restore();
-  mark(c.xb, 'B', P.up, 1); if (c.sellAt) mark(c.sellAt, 'S', P.down, c.steps.findIndex(q => q.text.startsWith('You sell')));
-  // three places money can be
-  const gap = 8, bw = (W - pad * 2 - gap * 2) / 3, val = key => { const a = before[key], b = s[key]; return a + (b - a) * ease(b < a ? u / .16 : (u - .4) / .16); }, wait = s.p > .005 || before.p > .005, coins = val('c'), locked = val('l'), profit = val('p');
-  const box = (n, label, text, on, C) => { const a = pad + n * (bw + gap); g.fillStyle = P.box; g.beginPath(); g.roundRect(a, by, bw, bh, 14); g.fill(); if (on) { g.strokeStyle = C ?? P.blue; g.lineWidth = 2; g.stroke(); } g.textAlign = 'center'; g.fillStyle = P.mute; g.font = `600 12.5px ${FONT}`; g.fillText(label, a + bw / 2, by + 18); g.fillStyle = C ?? P.ink; g.globalAlpha = text === '0' ? .45 : 1; g.font = `800 ${bw < 88 ? 14 : W < 420 ? 17 : 20}px ${FONT}`; g.fillText(text, a + bw / 2, by + 41); g.globalAlpha = 1; };
-  const moved = key => Math.abs(s[key] - before[key]) > .004 && u < .85, wal = val('w');
-  box(0, 'Your wallet', wal.toFixed(2) + ' SOL', moved('w') || (last && !c.hold), last && !c.hold ? (c.net > .05 ? P.up : c.net < -.05 ? P.down : undefined) : undefined);
-  box(1, 'Locked', locked > .004 ? locked.toFixed(2) + ' SOL' : '0', moved('l'));
-  if (c.hold && i >= c.steps.length - 2) box(2, c.coins + ' tokens', '~' + c.worth.toFixed(2) + ' SOL', true); else box(2, wait ? 'Profit waiting' : c.hold && i >= 3 ? 'Your tokens' : 'Your bag', wait ? (profit > .004 ? '+' + profit.toFixed(2) : '0') : coins > 1e6 ? fmtTok(coins) : '0', moved(wait ? 'p' : 'c'));
-  // money on the move
-  const spot = { wallet: [pad + bw / 2, by + 8], locked: [pad + bw * 1.5 + gap, by + 8], third: [pad + bw * 2.5 + gap * 2, by + 8], chart: [tx, ty] };
-  s.fly.forEach(([a, b, t], n) => { const q = (u - .06 - n * .07) / .42; if (q <= 0 || q >= 1) return; const e = ease(q), [x0, y0] = spot[a], [x1, y1] = spot[b], cx = x0 + (x1 - x0) * e, cy = y0 + (y1 - y0) * e - Math.sin(q * Math.PI) * (a === 'chart' || b === 'chart' ? 14 : 46); g.font = `800 13px ${FONT}`; const w = g.measureText(t).width + 20, z = Math.max(4 + w / 2, Math.min(W - 4 - w / 2, cx)), al = Math.min(1, q * 6, (1 - q) * 6); g.globalAlpha = al; g.fillStyle = t.startsWith('−') ? P.down : '#FFD23F'; g.beginPath(); g.roundRect(z - w / 2, cy - 14, w, 28, 14); g.fill(); g.fillStyle = t.startsWith('−') ? '#fff' : '#0F2A4A'; g.textAlign = 'center'; g.fillText(t, z, cy + .5); g.globalAlpha = 1; });
+  if (c.hold && X >= c.end - .001) { g.fillStyle = 'rgba(38,201,122,.1)'; g.fillRect(x(c.end), 0, W - x(c.end), bot + 4); font(650, 13); g.fillStyle = P.up; g.textAlign = 'right'; g.fillText('On Raydium', W - 10, bot - 10); const k = last ? ease(u / .2) : 0; if (k) { g.save(); g.globalAlpha = k; g.translate((x(c.end) + W) / 2, bot / 2 + Math.sin(time * 3) * 3); g.scale(.6 + .4 * k, .6 + .4 * k); g.textAlign = 'center'; g.fillStyle = P.ink; font(800, Math.min(130, bot * .62)); g.fillText('?', 0, 0); g.restore(); } }
+  g.strokeStyle = P.line; g.lineWidth = 1; g.beginPath(); g.moveTo(L, bot + 4); g.lineTo(W - L, bot + 4); g.stroke();
+  const B = y(c.top); g.strokeStyle = P.bond; g.lineWidth = 2; g.setLineDash([7, 6]); g.beginPath(); g.moveTo(L, B); g.lineTo(c.hold ? x(c.end) : W - L, B); g.stroke(); g.setLineDash([]); font(650, 13); g.textAlign = 'left'; g.fillStyle = P.bond; g.fillText('85 SOL: it bonds', L, B + 15);
+  g.fillStyle = P.mute; font(500, 12.5); g.fillText('Launch', L, bot + 17); if (!c.hold) { g.textAlign = 'right'; g.fillText('2 hours', W - L, bot + 17); }
+  const dead = !c.bonds && X >= .999, won = c.bonds && X >= c.end - .001, col = dead ? P.grey : won ? P.up : P.ink, pts = []; for (let q = 0; q < X; q += .006) pts.push([x(q), y(price(c.pts, q))]); pts.push([x(X), y(price(c.pts, X))]); const [tx, ty] = pts.at(-1);
+  g.beginPath(); pts.forEach((q, n) => n ? g.lineTo(...q) : g.moveTo(...q)); g.strokeStyle = col; g.lineWidth = 2.5; g.stroke(); g.lineTo(tx, bot + 3); g.lineTo(L, bot + 3); g.closePath(); g.globalAlpha = .12; g.fillStyle = col; g.fill(); g.globalAlpha = 1; g.beginPath(); g.arc(tx, ty, 5, 0, 7); g.fillStyle = col; g.fill();
+  const mark = (q, t, C, n) => { const k = i > n ? 1 : i === n ? ease(u / .18) : 0; if (!k) return; const a = x(q), b = y(price(c.pts, q)); g.globalAlpha = k; g.fillStyle = C; font(750, 12.5); const w = g.measureText(t).width + 14; const l = Math.max(L, Math.min(W - w - L, a - w / 2)); g.beginPath(); g.roundRect(l, b - 34, w, 21, 3); g.fill(); g.beginPath(); g.moveTo(a - 5, b - 13.5); g.lineTo(a + 5, b - 13.5); g.lineTo(a, b - 7); g.fill(); g.fillStyle = P.dark; g.textAlign = 'center'; g.fillText(t, l + w / 2, b - 23); g.globalAlpha = 1; };
+  mark(c.xb, 'You buy', P.up, 1); if (c.sellAt) mark(c.sellAt, 'You sell', P.down, c.steps.findIndex(q => q.text.startsWith('You sell')));
+  // where the money is
+  const gap = 8, bw = (W - gap * 2) / 3, val = key => { const a = before[key], b = s[key]; return a + (b - a) * ease(b < a ? u / .16 : (u - .4) / .16); }, wait = s.p > .005 || before.p > .005, coins = val('c'), locked = val('l'), profit = val('p'), small = bw < 104;
+  const box = (n, label, text, C) => { const a = n * (bw + gap); g.fillStyle = P.tile; g.beginPath(); g.roundRect(a, by, bw, bh, 4); g.fill(); g.fillStyle = '#0C0D0E'; g.fillRect(a, by + bh / 2 + 9, bw, 1); g.textAlign = 'center'; g.fillStyle = P.mute; font(550, small ? 12 : 13); g.fillText(label, a + bw / 2, by + 17); g.globalAlpha = text === '0' ? .4 : 1; g.fillStyle = C ?? P.ink; font(700, small ? 16.5 : 23, 80); g.fillText(text, a + bw / 2, by + 46); g.globalAlpha = 1; };
+  box(0, 'Your wallet', val('w').toFixed(2) + ' SOL', last && !c.hold ? (c.net > .05 ? P.up : c.net < -.05 ? P.down : undefined) : undefined); box(1, 'Locked', locked > .004 ? locked.toFixed(2) + ' SOL' : '0', locked > .004 ? P.bond : undefined);
+  if (c.hold && i >= c.steps.length - 2) box(2, c.coins + ' tokens', '~' + c.worth.toFixed(2) + ' SOL', P.up); else box(2, wait ? 'Profit waiting' : c.hold && i >= 3 ? 'Your tokens' : 'Your bag', wait ? (profit > .004 ? '+' + profit.toFixed(2) : '0') : coins > 1e6 ? fmtTok(coins) : '0', wait ? P.up : undefined);
+  const spot = { wallet: [bw / 2, by + 6], locked: [bw * 1.5 + gap, by + 6], third: [bw * 2.5 + gap * 2, by + 6], chart: [tx, ty] };
+  s.fly.forEach(([a, b, t], n) => { const q = (u - .06 - n * .07) / .42; if (q <= 0 || q >= 1) return; const e = ease(q), [x0, y0] = spot[a], [x1, y1] = spot[b], cx = x0 + (x1 - x0) * e, cy = y0 + (y1 - y0) * e - Math.sin(q * Math.PI) * (a === 'chart' || b === 'chart' ? 14 : 44), bad = t.startsWith('−'); font(750, 13.5); const w = g.measureText(t).width + 18, z = Math.max(w / 2, Math.min(W - w / 2, cx)); g.globalAlpha = Math.min(1, q * 6, (1 - q) * 6); g.fillStyle = bad ? P.down : P.paper; g.beginPath(); g.roundRect(z - w / 2, cy - 13, w, 26, 3); g.fill(); g.fillStyle = P.dark; g.textAlign = 'center'; g.fillText(t, z, cy + .5); g.globalAlpha = 1; });
   return i;
 }
-const seen = new Map(); // clips on screen: only the one nearest the middle plays
-let raf = 0; const pick = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { let best = null, d = 1e9; for (const [el, f] of seen) { const b = el.getBoundingClientRect(), q = Math.abs(b.top + b.height / 2 - innerHeight * .45); if (q < d) { d = q; best = f; } } for (const f of seen.values()) f(f === best); }); };
-export default function Clip({ c }) {
-  const cv = useRef(), box = useRef(), st = useRef({ t: 0, on: false, held: false }), [i, setI] = useState(0), [on, setOn] = useState(false);
+export default function Clip({ c, children }) {
+  const cv = useRef(), bar = useRef(), S = useRef({ t: 0, on: false, held: false }).current, [i, setI] = useState(0), [on, setOn] = useState(false), paint = useRef(() => {});
   useEffect(() => {
-    const el = cv.current, g = el.getContext('2d'), S = st.current; let W = 0, H = 0, id, prev = 0, theme = ''; if (matchMedia('(prefers-reduced-motion: reduce)').matches) { S.held = true; S.t = c.total - .1; }
-    const bar = box.current.querySelector('.seek i'), paint = () => { if (W) { setI(draw(g, W, H, c, S.t, theme === 'dark' ? DARK : LIGHT)); bar.style.width = S.t / c.total * 100 + '%'; } };
-    const size = () => { const b = el.parentElement.getBoundingClientRect(), q = Math.min(devicePixelRatio || 1, 2.5); W = b.width; H = b.height; el.width = W * q; el.height = H * q; g.setTransform(q, 0, 0, q, 0, 0); paint(); };
-    const ro = new ResizeObserver(size); ro.observe(el.parentElement);
-    const frame = ms => { id = requestAnimationFrame(frame); const dt = Math.min(.1, (ms - prev) / 1000), now = document.documentElement.dataset.theme; prev = ms; const go = S.on && !S.held; if (!go && now === theme) return; theme = now; if (go) S.t = (S.t + dt) % c.total; paint(); };
-    id = requestAnimationFrame(frame); document.fonts?.ready.then(paint);
-    const turn = v => { if (S.on !== v) { S.on = v; setOn(v && !S.held); } };
-    const io = new IntersectionObserver(e => { e[0].isIntersecting ? seen.set(el, turn) : (seen.delete(el), turn(false)); pick(); }, { threshold: .5 }); io.observe(el); addEventListener('scroll', pick, { passive: true });
-    return () => { cancelAnimationFrame(id); ro.disconnect(); io.disconnect(); seen.delete(el); removeEventListener('scroll', pick); };
-  }, [c]);
-  const tap = () => { const S = st.current; if (S.on && !S.held) { S.held = true; setOn(false); return; } S.held = false; for (const f of seen.values()) f(false); S.on = true; setOn(true); };
-  const jump = e => { const b = e.currentTarget.getBoundingClientRect(); st.current.t = clamp((e.clientX - b.left) / b.width) * (c.total - .05); if (!st.current.on || st.current.held) setI(draw(cv.current.getContext('2d'), cv.current.parentElement.clientWidth, cv.current.parentElement.clientHeight, c, st.current.t, document.documentElement.dataset.theme === 'dark' ? DARK : LIGHT)); box.current.querySelector('.seek i').style.width = st.current.t / c.total * 100 + '%'; };
-  const net = c.net, tone = c.hold ? '' : net > .05 ? 'up' : net < -.05 ? 'down' : 'muted';
-  return <article className="clip" id={c.id} ref={box}><header className="row"><h3 className="grow">{c.title}</h3><b className={tone}>{c.hold ? 'You get the tokens' : `${net < 0 ? '−' : '+'}${Math.abs(net).toFixed(2)} SOL`}</b></header>
-    <button className="screen" onClick={tap} aria-label={(on ? 'Pause' : 'Play') + ': ' + c.title}><canvas ref={cv} aria-hidden="true" />{!on && <span className="playbtn" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" /></svg></span>}</button>
-    <div className="seek" onClick={jump} aria-hidden="true"><span><i /></span></div>
-    <p className="cap" aria-hidden="true">{c.steps[i].text}</p><ol className="sr">{c.steps.map(q => <li key={q.s}>{q.text}</li>)}</ol><p className="muted small">{c.note}</p></article>;
+    const el = cv.current, g = el.getContext('2d'); let W = 0, H = 0, id, prev = 0; S.t = 0; S.held = false; if (matchMedia('(prefers-reduced-motion: reduce)').matches) { S.held = true; S.t = c.total - .1; }
+    paint.current = () => { if (W) { setI(draw(g, W, H, c, S.t)); bar.current.style.transform = `scaleX(${S.t / c.total})`; } };
+    const ro = new ResizeObserver(() => { const b = el.parentElement.getBoundingClientRect(), q = Math.min(devicePixelRatio || 1, 2.5); W = b.width; H = b.height; el.width = W * q; el.height = H * q; g.setTransform(q, 0, 0, q, 0, 0); paint.current(); }); ro.observe(el.parentElement); document.fonts?.ready.then(() => paint.current());
+    const frame = ms => { id = requestAnimationFrame(frame); const dt = Math.min(.1, (ms - prev) / 1000); prev = ms; if (!S.on || S.held) return; S.t = Math.min(c.total - .01, S.t + dt); paint.current(); if (S.t >= c.total - .02) { S.held = true; setOn(false); } }; id = requestAnimationFrame(frame);
+    const io = new IntersectionObserver(e => { S.on = e[0].isIntersecting; setOn(S.on && !S.held); }, { threshold: .45 }); io.observe(el);
+    return () => { cancelAnimationFrame(id); ro.disconnect(); io.disconnect(); };
+  }, [c, S]);
+  const end = S.t >= c.total - .05, tap = () => { if (S.on && !S.held) S.held = true; else { if (end) S.t = 0; S.held = false; S.on = true; } setOn(!S.held); paint.current(); };
+  const jump = n => { S.t = c.steps[n].s + c.steps[n].d * .9; S.held = true; setOn(false); paint.current(); };
+  return <div className="sim"><button className="screen" onClick={tap} aria-label={on ? 'Pause' : 'Play'}><canvas ref={cv} aria-hidden="true" />{!on && <span className="playbtn" aria-hidden="true"><Icon n="play" /></span>}</button><div className="seek" aria-hidden="true"><i ref={bar} /></div>
+    <div className="said"><ol className="steps">{c.steps.map((q, n) => <li key={q.s} className={n === i ? 'on' : n < i ? 'past' : ''}><button onClick={() => jump(n)}>{q.text}</button></li>)}</ol>{children}</div></div>;
 }

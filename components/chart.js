@@ -1,121 +1,60 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { curve, phase, DURATION, SOL, fmtSol, fmtUsd } from '@/lib/curve';
-import { useApp } from '@/components/app';
-// Live chart, drawn on a canvas so it can glide instead of jump. Height is market cap on the curve.
-// It is flat for the first 10/85 of the target, which all sells at one price; the chart says so.
-const LIGHT = { INK: '#0F2A4A', MUTE: '#5B7694', GRID: '#DDEBF8', UP: '#12935F', DOWN: '#E04A33', BLUE: '#2B7FD4', GREY: '#8398AF', BODY: '#0F2A4A', EYE: '#ffffff', DEAD: '#5B7088', PILL: '#ffffff' };
-const DARK = { INK: '#EAF3FC', MUTE: '#9BB3CC', GRID: '#1C3147', UP: '#2FBF86', DOWN: '#F2614B', BLUE: '#4C9FEA', GREY: '#7F95AD', BODY: '#BFE0FF', EYE: '#0E1C2C', DEAD: '#93A8BE', PILL: '#07111D' };
-const FONT = '"Plus Jakarta Sans Variable",system-ui,sans-serif';
-const D = 'M9 4h9c12 0 19 6.5 19 16s-7 16-19 16H9c-3.5 0-5-1.5-5-5V9c0-3.5 1.5-5 5-5Z';
-const STEPS = [['1s', 1, 90, '1 second'], ['1m', 60, 60, '1 minute'], ['10m', 600, 12, '10 minutes']]; // label, seconds per candle, most candles on screen, spoken label. 10m fits the whole 2 hours
-const nice = x => { const p = 10 ** Math.floor(Math.log10(x)), n = x / p; return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * p; };
-const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-const mix = (a, b, k) => a + (b - a) * k;
-function smooth(g, p) { // monotone curve: rounds the corners, never overshoots a real value
-  const n = p.length; if (n < 3) { p.forEach((q, i) => i ? g.lineTo(...q) : g.moveTo(...q)); return; }
-  const d = [], m = []; for (let i = 0; i < n - 1; i++) d.push((p[i + 1][1] - p[i][1]) / Math.max(1e-6, p[i + 1][0] - p[i][0]));
-  m[0] = d[0]; for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]); m[n - 1] = d[n - 2];
-  g.moveTo(...p[0]); for (let i = 0; i < n - 1; i++) { const h = (p[i + 1][0] - p[i][0]) / 3; g.bezierCurveTo(p[i][0] + h, p[i][1] + m[i] * h, p[i + 1][0] - h, p[i + 1][1] - m[i + 1] * h, p[i + 1][0], p[i + 1][1]); }
-}
+import { useEffect, useRef, useState } from 'react';
+import { useApp } from './app';
+import { curve, phase, fmtUsd, fmtPrice } from '@/lib/curve';
+import { candles, entry } from '@/lib/stats';
+const STEPS = [['1s', 1, '1 second'], ['15s', 15, '15 seconds'], ['1m', 60, '1 minute'], ['5m', 300, '5 minutes'], ['10m', 600, '10 minutes']];
+const C = { up: '#26C97A', down: '#FF4D5E', bond: '#FF6B1A', text: '#A3A9AE', grid: '#1B1E20', line: '#F4F4F0' };
+const hm = (t, s) => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', ...(s && { second: '2-digit' }), hour12: false });
+const big = x => x >= 1e6 ? (x / 1e6).toFixed(2) + 'M' : x >= 1e3 ? (x / 1e3).toFixed(2) + 'K' : x.toFixed(1);
 export default function Chart({ c, trades, mine }) {
-  const { usd } = useApp(), [unit, setUnit] = useState('usd'), rate = unit === 'usd' && usd ? usd : 0, ph = phase(c), over = ph !== 'open', [pick, setPick] = useState(null), [past, setPast] = useState(false), [custom, setCustom] = useState(false), [kind, setKind] = useState('line'), [tip, setTip] = useState(null);
-  const r = STEPS[pick ?? (over ? 2 : 1)], pin = useRef(null), zoom = useRef({ y: null, t: null }), yax = useRef(), xax = useRef(), k = useMemo(() => curve(c.target), [c.target]), cv = useRef(), box = useRef(), now = useRef({}); now.current = { c, trades, mine, ph, over, r, kind, k, rate };
-  const show = (cap, d) => rate ? fmtUsd(cap * rate) : cap.toFixed(d) + ' SOL'; // cap in SOL
-  const since = Date.now() / 1000 - 600, before = k.cap(trades.findLast(t => t.t <= since)?.r ?? 0), cap = k.cap(c.reserve), diff = (cap / before - 1) * 100;
-  const live = () => { pin.current = null; setPast(false); }, auto = () => { zoom.current = { y: null, t: null }; setCustom(false); }; // zoom.y: chosen low and high in SOL, zoom.t: seconds on screen, null: fits itself
-  useEffect(() => { live(); auto(); }, [r, c.id]);
+  const { usd } = useApp(), box = useRef(), R = useRef({}), [ready, setReady] = useState(0), [step, setStep] = useState(2), [kind, setKind] = useState('candles'), [unit, setUnit] = useState('usd'), [mode, setMode] = useState('mc'), [bond, setBond] = useState(false), [auto, setAuto] = useState(true), [leg, setLeg] = useState(null);
+  const rate = unit === 'usd' && usd ? usd : 1, dollars = rate !== 1, secs = STEPS[step][1], k = curve(c.target), ph = phase(c), top = k.cap(c.target) * rate, over = ph !== 'open';
+  const show = v => v < 0 ? '' : mode === 'price' ? fmtPrice(v / 1e9) : big(v); R.current.show = show; R.current.top = bond || secs === 600 ? top : 0;
+  // the chart itself
   useEffect(() => {
-    const el = cv.current, g = el.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches, path = new Path2D(D); let raf, W = 0, H = 0, seen = true, view = null, hover = null, drag = null, win = null, last = null, pops = [], tilt = 0, prev = 0;
-    const size = () => { const b = box.current.getBoundingClientRect(), q = Math.min(devicePixelRatio || 1, 2.5); W = b.width; H = b.height; el.width = W * q; el.height = H * q; g.setTransform(q, 0, 0, q, 0, 0); };
-    const ro = new ResizeObserver(size); ro.observe(box.current); size();
-    const io = new IntersectionObserver(e => { seen = e[0].isIntersecting; }); io.observe(el);
-    const mark = () => setCustom(!!(zoom.current.y || zoom.current.t));
-    const setY = (lo, hi) => { const mid = (lo + hi) / 2, half = Math.min(win.goal * 6, Math.max(win.base * .01, (hi - lo) / 2)), m = Math.min(win.goal * 4, Math.max(0, mid)); zoom.current.y = [m - half, m + half]; mark(); };
-    const setT = sec => { const s = win.step, min = s * (s === 600 ? 4 : 10), max = Math.max(min, Math.min(s * win.PW / 2.2, win.age * 1.15)), was = zoom.current.t, to = s === 600 && sec >= max ? null : Math.min(max, Math.max(min, sec)); if (to === was || (to !== null && (sec >= max ? max - (was ?? win.span) < s * 2 : Math.abs(to - (was ?? win.span)) < 1e-6))) return false; /* the limit creeps up as time passes, so close counts as there */ zoom.current.t = to; mark(); return true; };
-    const touches = new Map(); let pinch = null;
-    const at = e => { const X = e.clientX - el.getBoundingClientRect().left;
-      if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
-      if (pinch && win) { const [a, b] = [...touches.values()]; if (!b) return; setT(pinch.span * pinch.d / Math.max(24, Math.hypot(a[0] - b[0], a[1] - b[1]))); if (pinch.y) { const m = ((a[1] + b[1]) / 2 - pinch.my) * win.perY; setY(pinch.y[0] + m, pinch.y[1] + m); } return; }
-      if (!drag || !win || (win.full && !drag.y)) { hover = X; return; } if (Math.hypot(X - drag.X, drag.y ? e.clientY - drag.Y : 0) < 5 && !drag.on) return; drag.on = true; hover = null; setTip(null);
-      if (drag.y && e.pointerType !== 'touch') { const m = (e.clientY - drag.Y) * win.perY; setY(drag.y[0] + m, drag.y[1] + m); } if (win.full) return;
-      const to = drag.end - (X - drag.X) * win.per, old = !win.full && to < win.end - win.per * 4; pin.current = old ? Math.max(to, win.first) : null; setPast(old); }; // drag right to look back
-    const down = e => { if (!win) return; if (e.pointerType === 'touch') { touches.set(e.pointerId, [e.clientX, e.clientY]); if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch = { d: Math.max(24, Math.hypot(a[0] - b[0], a[1] - b[1])), my: (a[1] + b[1]) / 2, span: win.span, y: zoom.current.y }; drag = hover = null; setTip(null); return; } if (pinch) return; }
-      at(e); if (e.button === 0) { drag = { X: e.clientX - el.getBoundingClientRect().left, Y: e.clientY, end: pin.current ?? win.end, y: zoom.current.y }; el.setPointerCapture?.(e.pointerId); } };
-    const up = e => { touches.delete(e.pointerId); if (!touches.size) pinch = null; drag = null; }, off = e => { up(e); hover = null; setTip(null); };
-    const wheel = e => { if (!win) return; if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && !e.ctrlKey) return; const d = e.deltaY * (e.deltaMode === 1 ? 33 : 1); if (setT(win.span * Math.exp(Math.max(-150, Math.min(150, d)) * (e.ctrlKey ? .01 : .0015)))) { e.preventDefault(); hover = null; setTip(null); } else if (e.ctrlKey) e.preventDefault(); }; // fully zoomed out: the page scrolls on
-    el.addEventListener('wheel', wheel, { passive: false });
-    // pull the price numbers to stretch or squash, pull the times to see more or fewer candles, double-click either to reset
-    const strip = (s, move, reset) => { let from = null, tap = 0;
-      s.onpointerdown = e => { if (!win || e.button) return; from = { x: e.clientX, y: e.clientY, lo: win.lo, hi: win.hi, span: win.span, on: false }; s.setPointerCapture?.(e.pointerId); };
-      s.onpointermove = e => { if (!from) return; const dx = e.clientX - from.x, dy = e.clientY - from.y; if (!from.on && Math.hypot(dx, dy) < 4) return; from.on = true; move(from, dx, dy); };
-      s.onpointerup = () => { if (from && !from.on) { const n = performance.now(); if (n - tap < 400) { reset(); mark(); tap = 0; } else tap = n; } from = null; }; s.onpointercancel = () => { from = null; }; };
-    strip(yax.current, (f, dx, dy) => { const m = (f.lo + f.hi) / 2, h = (f.hi - f.lo) / 2 * Math.exp(dy / 130); setY(m - h, m + h); }, () => { zoom.current.y = null; });
-    strip(xax.current, (f, dx) => setT(f.span * Math.exp(-dx / 180)), () => { zoom.current.t = null; });
-    el.addEventListener('pointermove', at); el.addEventListener('pointerdown', down); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
-    const frame = ms => {
-      raf = requestAnimationFrame(frame); const { INK, MUTE, GRID, UP, DOWN, BLUE, GREY, BODY, EYE, DEAD, PILL } = document.documentElement.dataset.theme === 'dark' ? DARK : LIGHT; if (!seen || W < 40) return; const dt = Math.min(.1, (ms - prev) / 1000 || .016); prev = ms;
-      const { c, trades, mine, ph, over, r, kind, k, rate } = now.current, M = r => k.cap(r) * SOL * (rate || 1), goal = M(c.target), base = M(0), Z = zoom.current, full = r[1] === 600 && !Z.t, T = Date.now() / 1000, dead = ph === 'failed' || ph === 'closed', won = ph === 'migrated' || ph === 'completed';
-      const R = 62, endT = over ? (trades.at(-1)?.t ?? c.created) : T, stop = dead && full ? c.created + DURATION : endT, wide = Z.t ?? r[1] * Math.min(r[2], Math.round((W - R) / 6.5)), old = !full && pin.current !== null, org = r[1] === 600 ? c.created : 0, edge = r[1] === 1 ? endT : org + (Math.floor((endT - org) / r[1]) + 1) * r[1]; // the newest candle always gets its full width
-      const w1 = full ? c.created + DURATION : old ? pin.current : edge, w0 = full ? c.created : Math.max(w1 - wide, Math.min(c.created, w1 - wide / 4)); // a young coin gets fewer, wider candles
-      const B = 26, top = full ? 40 : 22, vh = Math.min(54, H * .15), bot = H - B, gap = full ? 0 : 30, PW = W - R, x = t => (t - w0) / (w1 - w0) * (PW - gap), inv = X => w0 + X / (PW - gap) * (w1 - w0); win = { full, end: edge, per: (w1 - w0) / (PW - gap), first: Math.min(endT, c.created + wide * .8), step: r[1], PW, age: endT - c.created, span: full ? Math.max(endT - c.created, 60) : w1 - w0, goal: goal / (rate || 1), base: base / (rate || 1) };
-      // candles and line points share fixed time slots, so nothing shimmers while time moves on
-      const step = r[1] === 600 && kind === 'line' ? 120 : r[1], a0 = r[1] === 600 ? c.created + Math.max(0, Math.floor((w0 - c.created) / step)) * step : Math.floor(w0 / step) * step; let i = trades.findIndex(t => t.t >= a0), v = M(i > 0 ? trades[i - 1].r : i === 0 ? 0 : trades.at(-1)?.r ?? 0); if (i < 0) i = trades.length;
-      const bars = []; for (let t = a0; t <= Math.min(stop, w1) || !bars.length; t += step) { if (t + step <= c.created) continue; const b = { t, o: v, h: v, l: v, c: v, up: 0, dn: 0 }; while (i < trades.length && trades[i].t < t + step) { const q = trades[i++]; v = M(q.r); b.h = Math.max(b.h, v); b.l = Math.min(b.l, v); q.buy ? b.up += q.sol : b.dn += q.sol; } b.c = v; bars.push(b); }
-      const val = M(c.reserve); let lo = base * .35, hi = goal * 1.04;
-      if (!full) { lo = Math.min(...bars.map(b => b.l)); hi = Math.max(...bars.map(b => b.h)); const pad = Math.max((hi - lo) * .14, base * .02); lo = Math.max(0, lo - pad); hi += pad * 1.5; }
-      if (Z.y) [lo, hi] = Z.y.map(q => q * (rate || 1));
-      const key = c.id + r[0] + (rate ? '$' : ''); if (!view || view.key !== key || still) view = { key, lo, hi, cur: !!rate, v: view && view.cur === !!rate && !still ? view.v : val }; const e = still ? 1 : 1 - Math.exp(-dt * 7); view.lo = mix(view.lo, lo, e); view.hi = mix(view.hi, hi, e); if (Z.y) { view.lo = lo; view.hi = hi; } win.lo = view.lo / (rate || 1); win.hi = view.hi / (rate || 1); win.perY = (win.hi - win.lo) / (bot - vh * .75 - top); view.v = still ? val : mix(view.v, val, 1 - Math.exp(-dt * 11));
-      const y = s => bot - vh * .75 - (s - view.lo) / (view.hi - view.lo) * (bot - vh * .75 - top), col = dead ? GREY : won ? UP : BLUE, tx = x(Math.min(stop, w1)), real = y(view.v), away = real < top - 8 ? -1 : real > bot - 14 ? 1 : 0, cur = away ? (away < 0 ? 34 : bot - 34) : real, ty = old ? y(bars.at(-1).c) : real, shown = ty > 0 && ty < bot;
-      const lt = trades.at(-1); if (last && lt && lt !== last && (lt.t !== last.t || lt.r !== last.r) && !still && !over && !old) pops.push({ s: ms, buy: lt.buy, sol: lt.sol, me: mine(lt) }); last = lt ?? last ?? {}; pops = pops.filter(p => ms - p.s < 1500).slice(-4);
-      g.clearRect(0, 0, W, H); g.textBaseline = 'middle'; g.lineJoin = g.lineCap = 'round';
-      // axes
-      const st = nice((view.hi - view.lo) / (H > 330 ? 5 : 4)), big = view.hi / SOL >= 1e6 ? 1e6 : view.hi / SOL >= 1e3 ? 1e3 : 1, dec = Math.max(0, Math.min(4, Math.ceil(-Math.log10(st / SOL / (rate ? big : 1)) - 1e-9))), lab = s => rate ? (big > 1 && s / SOL >= big / 10 ? `$${(s / SOL / big).toFixed(dec)}${big === 1e6 ? 'M' : 'K'}` : `$${(s / SOL).toFixed(big > 1 ? 0 : dec)}`) : (s / SOL).toFixed(dec); g.font = `600 12.5px ${FONT}`; g.lineWidth = 1;
-      for (let s = Math.ceil(view.lo / st) * st; s < view.hi; s += st) { const Y = y(s); if (s < 0 || Y < top - 6 || Y > bot - 6) continue; g.strokeStyle = GRID; g.beginPath(); g.moveTo(0, Y); g.lineTo(PW, Y); g.stroke(); if (Math.abs(Y - cur) > 17 && Math.abs(Y - y(goal)) > 24) { g.fillStyle = MUTE; g.textAlign = 'left'; g.fillText(lab(s), PW + 10, Y); } }
-      g.textAlign = 'center'; g.fillStyle = MUTE; if (full) for (const q of [.25, .5, .75]) { g.strokeStyle = GRID; g.beginPath(); g.moveTo(PW * q, top); g.lineTo(PW * q, bot); g.stroke(); g.fillText(['30m', '1h', '1h 30m'][q * 4 - 1], PW * q, H - B / 2 + 1); }
-      else { const ts = [5, 10, 15, 30, 60, 120, 300, 600, 900].find(q => q / (w1 - w0) * PW > 78) ?? 1800; for (let t = Math.ceil(w0 / ts) * ts; t < w1; t += ts) { const X = x(t); if (X > 24 && X < PW - 30) g.fillText(ts < 60 ? new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : clock(t), X, H - B / 2 + 1); } }
-      if (full && !over) { const X = x(T); g.fillStyle = 'rgba(142,197,245,.13)'; g.fillRect(X, top, PW - X, bot - top); }
-      // how much was bought and sold
-      const mv = Math.max(c.target * .004, ...bars.map(b => Math.max(b.up, b.dn))), bw = Math.max(2, (x(w0 + step) - x(w0)) * .62);
-      for (const b of bars) { const X = x(b.t + step / 2); if (X < -bw || X > PW) continue; const h1 = b.up / mv * vh * .8, h2 = b.dn / mv * vh * .8; g.fillStyle = dead ? 'rgba(131,152,175,.3)' : 'rgba(18,147,95,.3)'; if (h1) { g.beginPath(); g.roundRect(X - bw / 2, bot - h1, bw / 2 - .5, h1, [2, 2, 0, 0]); g.fill(); } g.fillStyle = dead ? 'rgba(131,152,175,.3)' : 'rgba(224,74,51,.3)'; if (h2) { g.beginPath(); g.roundRect(X + .5, bot - h2, bw / 2 - .5, h2, [2, 2, 0, 0]); g.fill(); } }
-      g.save(); g.beginPath(); g.rect(0, 0, PW, bot); g.clip();
-      let pts = [];
-      if (kind === 'line') {
-        pts = bars.map(b => [x(Math.min(b.t + step, stop)), y(b.c)]); if (bars[0].t <= c.created) pts.unshift([x(c.created), y(base)]); pts.pop(); const L = pts.at(-1); if (!L || tx - L[0] > 1) pts.push([tx, ty]); else L[1] = ty; if (pts.length < 2) pts.unshift([Math.max(0, x(c.created)), ty]);
-        g.beginPath(); smooth(g, pts); g.lineTo(tx, bot); g.lineTo(pts[0][0], bot); g.closePath(); const f = g.createLinearGradient(0, top, 0, bot); f.addColorStop(0, col + '66'); f.addColorStop(.6, col + '22'); f.addColorStop(1, col + '00'); g.fillStyle = f; g.fill();
-        g.beginPath(); smooth(g, pts); g.strokeStyle = col; g.lineWidth = 3; if (!dead) { g.shadowColor = col + '77'; g.shadowBlur = 12; g.shadowOffsetY = 5; } g.stroke(); g.shadowColor = 'transparent'; g.shadowBlur = g.shadowOffsetY = 0;
-      } else for (const [n, b] of bars.entries()) { const X = x(b.t + step / 2), live = n === bars.length - 1 && !old, cl = live ? view.v : b.c, u = cl >= b.o, C = dead ? GREY : u ? UP : DOWN, a = y(Math.max(b.o, cl)), z = y(Math.min(b.o, cl)); if (!b.up && !b.dn) { g.fillStyle = 'rgba(91,118,148,.4)'; g.fillRect(X - bw / 2, y(b.c) - .75, bw, 1.5); continue; } g.strokeStyle = g.fillStyle = C; g.lineWidth = 1.6; g.beginPath(); g.moveTo(X, y(Math.max(b.h, cl))); g.lineTo(X, y(Math.min(b.l, cl))); g.stroke(); g.beginPath(); g.roundRect(X - bw / 2, a, bw, Math.max(2.5, z - a), Math.min(3, bw / 3)); g.fill(); }
-      g.restore();
-      // finish line
-      const F = y(goal); if (F > top - 14 && F < bot - 22) { g.strokeStyle = INK; g.lineWidth = 2; g.setLineDash([7, 6]); g.beginPath(); g.moveTo(0, F); g.lineTo(PW, F); g.stroke(); g.setLineDash([]); g.font = `750 13px ${FONT}`; g.textAlign = 'left'; g.fillStyle = INK; for (let q = 0; q < 6; q++) if ((q % 3 + (q / 3 | 0)) % 2 === 0) g.fillRect(8 + (q % 3) * 5, F + 9 + (q / 3 | 0) * 5, 5, 5); g.strokeStyle = INK; g.lineWidth = 1; g.strokeRect(8, F + 9, 15, 10); g.fillText(`Finish line: ${fmtSol(c.target)} SOL collected`, 30, F + 15); g.fillText(rate ? fmtUsd(goal / SOL) : fmtSol(goal, goal < 20 * SOL ? 1 : 0), PW + 10, F); }
-      if (!over && !old && shown && c.reserve <= c.target * 10 / 85) { g.font = `650 13px ${FONT}`; g.textAlign = 'left'; g.fillStyle = MUTE; g.fillText(`Same price until ${fmtSol(c.target * 10 / 85, 2)} SOL is collected`, 12, Math.min(ty + 26, bot - 12)); }
-      // your trades
-      for (const q of trades) if (q.t >= w0 && q.t <= w1 && mine(q)) { const X = x(q.t), Y = y(M(q.r)); if (Y < 0 || Y > bot) continue; g.beginPath(); g.arc(X, Y, 9, 0, 7); g.fillStyle = q.buy ? UP : DOWN; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.font = `800 10.5px ${FONT}`; g.textAlign = 'center'; g.fillText(q.buy ? 'B' : 'S', X, Y + .5); }
-      // current value
-      g.strokeStyle = col; g.globalAlpha = .55; g.lineWidth = 1.2; g.setLineDash([3, 4]); if (!away) { g.beginPath(); g.moveTo(old ? 0 : Math.min(tx, PW), cur); g.lineTo(PW, cur); g.stroke(); } g.setLineDash([]); g.globalAlpha = 1;
-      if (Math.abs(F - cur) > 20 || F < top || away) { if (away) { const X = PW + R / 2, Y = cur + away * 21; g.fillStyle = col; g.beginPath(); g.moveTo(X - 6, Y - away * 6); g.lineTo(X + 6, Y - away * 6); g.lineTo(X, Y + away); g.fill(); } g.fillStyle = col; g.beginPath(); g.roundRect(PW + 3, cur - 12, R - 6, 24, 8); g.fill(); g.fillStyle = PILL; g.font = `750 12.5px ${FONT}`; g.textAlign = 'center'; g.fillText(rate ? fmtUsd(view.v / SOL, view.v / SOL >= 1000 ? 2 : undefined) : (view.v / SOL).toFixed(goal < 20 * SOL ? 3 : 1), PW + R / 2, cur + .5); }
-      // the D rides the line and leans with it
-      if (old || !shown) ; else if (kind === 'line') { const P = pts.findLast(p => p[0] < tx - 26) ?? pts[0], lean = Math.max(-.42, Math.min(.42, Math.atan2(ty - P[1], Math.max(24, tx - P[0])) * .6)); tilt = still ? lean : mix(tilt, lean, 1 - Math.exp(-dt * 6)); const s = W < 480 ? .74 : .92, bob = over || still ? 0 : Math.sin(ms / 420) * 1.4, X = Math.min(tx, PW - 17 * s); g.save(); g.translate(X, ty - 3 + bob); g.rotate(tilt); g.scale(s, s); g.translate(-20.5, -36); g.shadowColor = 'rgba(15,42,74,.28)'; g.shadowBlur = 9; g.shadowOffsetY = 4; g.fillStyle = dead ? DEAD : BODY; g.fill(path); g.shadowColor = 'transparent'; g.strokeStyle = g.fillStyle = EYE; g.lineWidth = 2; const wink = !over && ms % 3400 < 130;
-        for (const E of [17, 27]) { g.beginPath(); if (won || tilt < -.16) { g.arc(E, 18.5, 2.7, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); } else if (dead) { g.moveTo(E - 2.2, 15.8); g.lineTo(E + 2.2, 20.2); g.moveTo(E + 2.2, 15.8); g.lineTo(E - 2.2, 20.2); g.stroke(); } else { g.ellipse(E, 18, 2.7, wink ? .5 : 2.7, 0, 0, 7); g.fill(); } } if (!over && tilt > .16) { g.beginPath(); g.arc(22, 27.5, 2.6, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); } g.restore(); }
-      else if (!over) { const q = still ? 0 : ms % 1600 / 1600; g.fillStyle = col; g.globalAlpha = .3 * (1 - q); g.beginPath(); g.arc(PW, ty, 4 + q * 11, 0, 7); g.fill(); g.globalAlpha = 1; g.beginPath(); g.arc(PW, ty, 3.5, 0, 7); g.fill(); }
-      // each new trade floats up
-      if (shown) for (const p of pops) { const q = (ms - p.s) / 1500, C = p.buy ? UP : DOWN; g.globalAlpha = 1 - q ** 2; g.strokeStyle = C; g.lineWidth = 2; g.beginPath(); g.arc(Math.min(tx, PW), ty, 6 + (1 - (1 - q) ** 3) * 34, 0, 7); g.globalAlpha *= .5; g.stroke(); g.globalAlpha = 1 - q ** 2; g.font = `800 ${p.me ? 16 : 14}px ${FONT}`; g.textAlign = 'right'; g.fillStyle = C; g.fillText((p.buy ? '+' : '−') + fmtSol(p.sol, 2), Math.min(tx, PW) - 24, Math.max(14, ty - 20 - (1 - (1 - q) ** 2) * 34)); g.globalAlpha = 1; }
-      if (hover !== null && hover < PW) { const t = inv(hover), b = bars.findLast(b => b.t <= t); if (b && t >= c.created && t <= stop + step) { const got = trades.findLast(q => q.t <= (kind === 'line' ? t : b.t + step))?.r ?? 0, q = kind === 'line' ? M(got) : b.c, X = kind === 'line' ? hover : x(b.t + step / 2), Y = y(q); g.strokeStyle = INK; g.globalAlpha = .4; g.lineWidth = 1; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(X, top); g.lineTo(X, bot); if (Y > 0 && Y < bot) { g.moveTo(0, Y); g.lineTo(PW, Y); } g.stroke(); g.setLineDash([]); g.globalAlpha = 1; g.beginPath(); if (Y > 0 && Y < bot) g.arc(X, Y, 5, 0, 7); g.fillStyle = col; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); setTip(o => o && o.v === q / (rate || 1) && o.x === X ? o : { x: X, w: W, v: q / (rate || 1), got, t: kind === 'line' ? t : b.t, b: kind === 'line' ? null : { h: b.h / (rate || 1), l: b.l / (rate || 1) } }); } else setTip(null); }
-    };
-    raf = requestAnimationFrame(frame); return () => { cancelAnimationFrame(raf); el.removeEventListener('wheel', wheel); ro.disconnect(); io.disconnect(); el.removeEventListener('pointermove', at); el.removeEventListener('pointerdown', down); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', off); el.removeEventListener('pointerleave', off); };
+    let dead = false, chart; const S = R.current;
+    import('lightweight-charts').then(L => {
+      if (dead) return; S.L = L; const phone = matchMedia('(max-width: 760px)').matches;
+      chart = S.chart = L.createChart(box.current, { autoSize: true, layout: { background: { color: 'transparent' }, textColor: C.text, fontFamily: '"Archivo Variable", system-ui, sans-serif', fontSize: 12, attributionLogo: true }, grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } }, crosshair: { mode: L.CrosshairMode.Normal, vertLine: { color: '#6B7176', labelBackgroundColor: '#33383C' }, horzLine: { color: '#6B7176', labelBackgroundColor: '#33383C' } }, rightPriceScale: { borderColor: '#2A2E31', scaleMargins: { top: .12, bottom: .22 } }, timeScale: { borderColor: '#2A2E31', timeVisible: true, rightOffset: 5, barSpacing: 9, minBarSpacing: 1.5, maxBarSpacing: phone ? 22 : 34, tickMarkFormatter: (t, type) => type < 3 ? new Date(t * 1000).toLocaleDateString([], { day: 'numeric', month: 'short' }) : hm(t, type === 4) }, localization: { timeFormatter: t => hm(t, true) }, handleScroll: { vertTouchDrag: false } });
+      S.vol = chart.addSeries(L.HistogramSeries, { priceScaleId: '', priceFormat: { type: 'custom', formatter: v => v.toFixed(2) }, lastValueVisible: false, priceLineVisible: false }); S.vol.priceScale().applyOptions({ scaleMargins: { top: .84, bottom: 0 } });
+      chart.subscribeCrosshairMove(p => { const b = p.time && S.main ? p.seriesData.get(S.main) : null; setLeg(b ? { ...S.byTime?.get(p.time) } : null); });
+      setReady(x => x + 1);
+    });
+    return () => { dead = true; chart?.remove(); R.current = {}; };
   }, []);
-  const full = c.reserve / c.target;
-  return <figure className={'chart ' + ph}>
-    <figcaption><div className="grow heads"><div><span className="muted">SOL collected</span><p><b>{fmtSol(c.reserve, 2)}</b><span className="muted">of {fmtSol(c.target)}</span></p></div>
-      <div><span className="muted">Market cap{!over && <span className={'delta ' + (diff > -.05 ? 'up' : 'down')}>{diff > -.05 ? '+' : '−'}{Math.abs(diff).toFixed(1)}% in 10m</span>}</span><p><b>{rate ? fmtUsd(cap * usd) : cap.toFixed(cap < 20 ? 2 : 1)}</b><span className="muted">{rate ? cap.toFixed(cap < 20 ? 2 : 1) + ' SOL' : usd ? 'SOL, ' + fmtUsd(cap * usd) : 'SOL'}</span></p></div></div>
-      <div className="tools2"><div className="views" role="group" aria-label="Candle size">{STEPS.map((q, i) => <button key={q[0]} aria-pressed={q === r} aria-label={q[3]} title={q[3] + ' per candle'} onClick={() => { live(); setPick(i); }}>{q[0]}</button>)}</div>
-        {usd && <div className="views" role="group" aria-label="Currency"><button aria-pressed={!!rate} onClick={() => setUnit('usd')}>$</button><button aria-pressed={!rate} onClick={() => setUnit('sol')}>SOL</button></div>}
-        <div className="views" role="group" aria-label="Chart style"><button aria-pressed={kind === 'line'} aria-label="Line" title="Line" onClick={() => setKind('line')}><svg viewBox="0 0 20 20"><path d="M2 14l5-5 4 3 7-8" /></svg></button><button aria-pressed={kind === 'candles'} aria-label="Candles" title="Candles" onClick={() => setKind('candles')}><svg viewBox="0 0 20 20"><path d="M6 2v3m0 8v4M4 5h4v8H4zM14 4v3m0 7v3M12 7h4v7h-4z" /></svg></button></div></div></figcaption>
-    <div className="prog" role="img" aria-label={`${Math.round(full * 100)}% of the way to the finish line`}><i style={{ width: full * 100 + '%' }} /></div>
-    <div className="plot" ref={box}><canvas ref={cv} role="img" aria-label={`Market cap chart. Now ${cap.toFixed(1)} SOL. ${fmtSol(c.reserve)} of ${fmtSol(c.target)} SOL so far.`} />
-      <div className="yax" ref={yax} title="Pull to stretch or squash. Double-click to reset." /><div className="xax" ref={xax} title="Pull to see more or fewer candles. Double-click to reset." />
-      {custom && <button className="fit" title="Fit the chart to the price again" onClick={auto}>Auto</button>}
-      {past && <button className="golive" onClick={live}>{over ? 'Back to the end' : 'Back to live'}</button>}
-      {tip && <div className="tip2" style={tip.x > tip.w / 2 ? { right: tip.w - tip.x + 14 } : { left: tip.x + 14 }}><span className="muted">{new Date(tip.t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</span><b>Market cap {show(tip.v / SOL, 1)}</b><span>{fmtSol(tip.got, 2)} SOL collected</span>{tip.b && <span>High {show(tip.b.h / SOL, 1)}, low {show(tip.b.l / SOL, 1)}</span>}</div>}</div>
-  </figure>;
+  // candles or line
+  useEffect(() => {
+    const S = R.current; if (!S.chart) return; if (S.main) S.chart.removeSeries(S.main);
+    const common = { priceFormat: { type: 'custom', minMove: .01, formatter: v => R.current.show(v) }, autoscaleInfoProvider: base => { const r = base(), t = R.current.top; if (r?.priceRange && t) r.priceRange.maxValue = Math.max(r.priceRange.maxValue, t * 1.03); return r; } };
+    S.main = kind === 'candles' ? S.chart.addSeries(S.L.CandlestickSeries, { upColor: C.up, downColor: C.down, wickUpColor: C.up, wickDownColor: C.down, borderVisible: false, ...common }) : S.chart.addSeries(S.L.AreaSeries, { lineColor: C.line, lineWidth: 2, topColor: 'rgba(244,244,240,.18)', bottomColor: 'rgba(244,244,240,0)', ...common });
+    S.marks = S.L.createSeriesMarkers(S.main, []); S.key = null; S.bondLine = S.entryLine = null; setReady(x => x + 1);
+  }, [kind, ready > 0]); // eslint-disable-line
+  // data: only the newest candle is touched while trading goes on
+  const last = trades.at(-1), clock = over ? 0 : Math.floor(Date.now() / 1000 / secs);
+  useEffect(() => {
+    const S = R.current; if (!S.main) return; const end = over ? c.completed || last?.t : Date.now() / 1000, bars = candles(c, trades, secs, end), key = [c.id, c.created, secs, rate, kind].join('|');
+    const m = b => kind === 'candles' ? { time: b.time, open: b.open * rate, high: b.high * rate, low: b.low * rate, close: b.close * rate } : { time: b.time, value: b.close * rate }, v = b => ({ time: b.time, value: b.vol, color: b.up * 2 >= b.vol ? 'rgba(38,201,122,.38)' : 'rgba(255,77,94,.38)' });
+    S.byTime = new Map(bars.map(b => [b.time, b])); S.bars = bars;
+    if (S.key === key && bars.length >= S.n) for (let i = S.n - 1; i < bars.length; i++) { S.main.update(m(bars[i])); S.vol.update(v(bars[i])); }
+    else { const fresh = S.key?.split('|').slice(0, 3).join() !== key.split('|').slice(0, 3).join(), ts = S.chart.timeScale(), keep = fresh ? null : ts.getVisibleLogicalRange(); S.main.setData(bars.map(m)); S.vol.setData(bars.map(v)); S.chart.timeScale().applyOptions({ secondsVisible: secs < 60 });
+      if (keep) ts.setVisibleLogicalRange(keep); else { const w = box.current.clientWidth - 70, room = w / (secs < 60 ? 9 : 11); if (bars.length < room) ts.fitContent(); else { ts.applyOptions({ barSpacing: secs < 60 ? 9 : 11 }); ts.scrollToRealTime(); } } }
+    S.key = key; S.n = bars.length;
+    const marks = trades.filter(mine).map(t => ({ time: S.byTime.has(Math.floor(t.t / secs) * secs) ? Math.floor(t.t / secs) * secs : bars.at(-1).time, position: t.buy ? 'belowBar' : 'aboveBar', color: t.buy ? C.up : C.down, shape: t.buy ? 'arrowUp' : 'arrowDown', text: t.buy ? 'You bought' : 'You sold' }));
+    const mk = marks.length + key; if (S.mk !== mk) { S.marks.setMarkers(marks); S.mk = mk; }
+  }, [ready, c.id, c.created, trades.length, last?.t, secs, rate, kind, clock, over]); // eslint-disable-line
+  // lines: where it bonds, and what you paid
+  const paid = entry(trades, mine);
+  useEffect(() => { const S = R.current; if (!S.main) return; const D = S.L.LineStyle.Dashed;
+    S.bondLine && S.main.removePriceLine(S.bondLine); S.bondLine = S.main.createPriceLine({ price: top, color: C.bond, lineWidth: 2, lineStyle: D, axisLabelVisible: true, axisLabelTextColor: '#111', title: 'Bonds here' });
+    S.entryLine && S.main.removePriceLine(S.entryLine); S.entryLine = paid ? S.main.createPriceLine({ price: paid * rate, color: '#F6EAD2', lineWidth: 1, lineStyle: D, axisLabelVisible: true, axisLabelTextColor: '#111', title: 'You paid' }) : null;
+  }, [ready, top, paid, rate, kind]);
+  useEffect(() => { const s = R.current.chart?.priceScale('right'); if (!s) return; if (auto) s.applyOptions({ autoScale: true }); else s.applyOptions({ autoScale: false }); }, [auto, bond, secs, ready]);
+  useEffect(() => { R.current.main?.applyOptions({}); R.current.chart?.applyOptions({ localization: { timeFormatter: t => hm(t, true) } }); }, [mode]);
+  const b = leg ?? R.current.bars?.at(-1), up = b && b.close >= b.open, sign = dollars ? '$' : '';
+  const Seg = ({ label, opts, v, set }) => <div className="seg" role="group" aria-label={label}>{opts.map(([id, t, l]) => <button key={id} aria-pressed={v === id} aria-label={l} title={l} onClick={() => set(id)}>{t}</button>)}</div>;
+  return <figure className="chart" aria-label={`Market cap chart of ${c.symbol}`}>
+    <div className="tools"><Seg label="Candle size" v={step} set={setStep} opts={STEPS.map((s, i) => [i, s[0], s[2] + ' per candle'])} /><Seg label="Chart style" v={kind} set={setKind} opts={[['candles', 'Candles'], ['line', 'Line']]} /><Seg label="Value" v={mode} set={setMode} opts={[['mc', 'MC', 'Market cap'], ['price', 'Price', 'Price per token']]} />{usd && <Seg label="Currency" v={unit} set={setUnit} opts={[['usd', 'USD'], ['sol', 'SOL']]} />}
+      <button className="tog" aria-pressed={bond} onClick={() => { setBond(!bond); setAuto(true); }}>Bond line</button><button className="tog" aria-pressed={auto} title="Fit the chart to the price" onClick={() => { setAuto(!auto); if (!auto) R.current.chart?.timeScale().scrollToRealTime(); }}>Auto</button></div>
+    <div className="plot"><div ref={box} className="lw" />{b && <p className={'legend num ' + (up ? 'up' : 'down')}>{['Open', 'High', 'Low', 'Close'].map((n, i) => <span key={n}><i>{n[0]}</i>{sign}{show(b[n.toLowerCase()] * rate)}</span>)}<span><i>Vol</i>{(b.vol ?? 0).toFixed(1)} SOL</span></p>}</div></figure>;
 }

@@ -1,4 +1,0 @@
-node_modules
-keys
-target/*
-!target/idl

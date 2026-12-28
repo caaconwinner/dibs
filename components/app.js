@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ConnectionProvider, WalletProvider, useWallet } from '@solana/wallet-adapter-react';
 import { Transaction } from '@solana/web3.js';
-import { NAME, SOL, fmtSol, short } from '@/lib/curve';
+import { SOL, fmtSol, short } from '@/lib/curve';
+import { Icon } from './ui';
+import { Flaps } from './flaps';
 import * as demo from '@/lib/demo';
 
 const Ctx = createContext(null);
@@ -44,40 +46,37 @@ function Inner({ children }) {
     if (step === 'mismatch') say('This wallet is linked to a different X account. Log in with that account, or use another wallet.', true);
   };
   const v = useMemo(() => ({ cfg, live, usd, wallet, mine, step, next, run, say, refresh, disconnect: w.disconnect }), [cfg, live, usd, wallet, mine, step, run, refresh]); // eslint-disable-line
-  return <Ctx.Provider value={v}>
-    <div className="shell"><Rail />
-      {!cfg || cfg.mode === 'error' ? <main className="page"><div className="mid"><p className={cfg ? 'pad down' : 'pad muted'}>{cfg?.error ?? 'Loading coins…'}</p></div></main> : <main className="page">{children}</main>}</div>
-    {picker && <Picker close={() => setPicker(false)} />}
+  const down = !cfg || cfg.mode === 'error';
+  return <Ctx.Provider value={v}><Head />
+    {down ? <main className="wrap"><p className={'empty ' + (cfg ? 'down' : '')}>{cfg?.error ?? 'Loading the board…'}</p></main> : children}
+    <Tabs />{picker && <Picker close={() => setPicker(false)} />}
     <div className="toasts" role="status" aria-live="polite">{toast && <p className={'toast' + (toast.bad ? ' bad' : '')}>{toast.text}</p>}</div>
   </Ctx.Provider>;
 }
 export const stepLabel = { connect: 'Connect wallet', x: 'Log in with X', link: 'Link wallet to X', wait: 'Checking wallet…', mismatch: 'Wrong X account' };
-export function Mark({ eyes }) { return <svg viewBox="0 0 40 40" aria-hidden="true" className="mark"><path d="M9 4h9c12 0 19 6.5 19 16s-7 16-19 16H9c-3.5 0-5-1.5-5-5V9c0-3.5 1.5-5 5-5Z" />{eyes && <g className="eyes"><circle cx="17" cy="18" r="2.6" /><circle cx="27" cy="18" r="2.6" /></g>}</svg>; }
-const icons = { home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', how: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM9.5 9.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.7M12 16.6v.1', mine: 'M4 7h15v12H4zM4 7l11-3v3M15 13h1', admin: 'M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z', plus: 'M12 5v14M5 12h14' };
-const Icon = ({ n }) => <svg viewBox="0 0 24 24" aria-hidden="true" className="ico"><path d={icons[n]} /></svg>;
-function Rail() {
-  const a = useApp(), path = usePathname(), link = (href, n, label) => <Link href={href} aria-label={label} title={label} aria-current={path === href ? 'page' : undefined} className={n === 'plus' ? 'add' : ''}><Icon n={n} /></Link>;
-  return <nav className="rail" aria-label="Main"><Link href="/" className="brand" aria-label={NAME + ' home'}><Mark eyes /></Link>{link('/', 'home', 'Home')}{link('/how', 'how', 'How it works')}{link('/wallet', 'mine', 'Wallet')}{a.live && a.wallet === a.cfg.admin && link('/admin', 'admin', 'Admin')}{link('/launch', 'plus', 'Launch a coin')}</nav>;
+const links = [['/', 'live', 'Live'], ['/bonded', 'bonded', 'Bonded'], ['/launch', 'launch', 'Launch'], ['/how', 'how', 'How it works'], ['/wallet', 'wallet', 'Wallet']];
+const here = (path, href) => path === href ? 'page' : undefined;
+function Head() {
+  const a = useApp(), path = usePathname(), demo = a.cfg && !a.live && a.cfg.mode !== 'error';
+  return <>{demo && <p className="demo"><span className="long">Demo with play money. The coins are real pump.fun coins, but every price and trade here is simulated.</span><span className="short">Demo: real pump.fun coins, simulated trading</span></p>}
+    <header className="head"><Link href="/" className="logo" aria-label="Dibs, live coins"><Flaps text="DIBS" /></Link>
+      <nav aria-label="Main">{links.filter(l => l[0] !== '/launch').map(([h, , t]) => <Link key={h} href={h} aria-current={here(path, h)}>{t}</Link>)}{a.live && a.wallet === a.cfg.admin && <Link href="/admin" aria-current={here(path, '/admin')}>Admin</Link>}</nav>
+      <Link href="/launch" className="btn line small launchbtn">Launch a coin</Link><Purse /></header></>;
 }
-export function Bar({ title, back }) {
-  const a = useApp();
-  return <><header className="bar">{back && <Link href="/" className="round" aria-label="Back to all coins"><svg viewBox="0 0 24 24" className="ico" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></Link>}<h1>{title}</h1><Theme />
-    {!a.live ? <DemoPurse /> : a.step === 'ready' ? <button className="purse" onClick={() => a.disconnect()} title="Disconnect wallet"><b>{fmtSol(a.mine.sol)} SOL</b><span>{short(a.wallet)}</span></button> : <button className="btn" disabled={a.step === 'wait'} onClick={a.next}>{stepLabel[a.step]}</button>}</header>
-    {!a.live && <p className="demo"><span className="long">Demo: play money. Coins are real pump.fun coins, but prices and trades here are simulated.</span><span className="short">Demo: real pump.fun coins, simulated trading</span></p>}</>;
+function Tabs() { const path = usePathname(); return <nav className="tabs" aria-label="Main">{links.map(([h, i, t]) => <Link key={h} href={h} aria-current={here(path, h)} className={i}><Icon n={i} /><span>{i === 'how' ? 'How' : t}</span></Link>)}</nav>; }
+function Purse() {
+  const a = useApp(), d = useDemo(); if (!a.cfg || a.cfg.mode === 'error') return null;
+  if (!a.live) return <Link href="/wallet" className="purse"><b className="num">{fmtSol(d?.sol ?? 10 * SOL, 2)} SOL</b><span>play money</span></Link>;
+  return a.step === 'ready' ? <button className="purse" onClick={() => a.disconnect()} title="Disconnect wallet"><b className="num">{fmtSol(a.mine.sol, 2)} SOL</b><span>{short(a.wallet)}</span></button> : <button className="btn small" disabled={a.step === 'wait'} onClick={a.next}>{stepLabel[a.step]}</button>;
 }
 export const useDemo = () => useSyncExternalStore(demo.subscribe, demo.snapshot, () => null);
-function Theme() { // follows the device until the visitor picks one
-  const flip = () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', t === 'dark' ? '#07111D' : '#8EC5F5')); try { localStorage.setItem('dibs-theme', t); } catch {} };
-  return <button className="theme" onClick={flip} aria-label="Switch between light and dark" title="Light or dark"><svg viewBox="0 0 24 24" className="ico moon" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z" /></svg><svg viewBox="0 0 24 24" className="ico sun" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" /></svg></button>;
-}
-function DemoPurse() { const s = useDemo(); return <span className="purse"><b>{fmtSol(s?.sol ?? 10 * SOL)} SOL</b><span>play money</span></span>; }
 function Picker({ close }) {
   const { wallets, select, connect, wallet } = useWallet(), a = useApp(), ref = useRef(), seen = wallets.filter(w => w.readyState === 'Installed' || w.readyState === 'Loadable');
   useEffect(() => { ref.current.showModal(); }, []);
   useEffect(() => { if (a.wallet) close(); }, [a.wallet, close]);
   useEffect(() => { if (wallet) connect().catch(() => {}); }, [wallet, connect]);
   return <dialog ref={ref} onClose={close} className="sheet"><h2>Connect a wallet</h2>
-    {seen.length ? seen.map(w => <button key={w.adapter.name} className="btn soft wide wal" onClick={() => select(w.adapter.name)}><img src={w.adapter.icon} alt="" width="24" height="24" />{w.adapter.name}</button>)
+    {seen.length ? seen.map(w => <button key={w.adapter.name} className="btn line wide wal" onClick={() => select(w.adapter.name)}><img src={w.adapter.icon} alt="" width="24" height="24" />{w.adapter.name}</button>)
       : <p>No Solana wallet found in this browser. Install Phantom or Solflare. On a phone, open this page inside your wallet app.</p>}
     <button className="link" onClick={() => ref.current.close()}>Cancel</button></dialog>;
 }

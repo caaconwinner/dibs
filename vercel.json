@@ -1,1 +1,1 @@
-{ "crons": [{ "path": "/api/crank", "schedule": "0 6 * * *" }] }
+{ "git": { "deploymentEnabled": { "terminal": false } }, "crons": [{ "path": "/api/crank", "schedule": "0 6 * * *" }] }

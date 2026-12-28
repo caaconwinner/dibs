@@ -1,9 +1,0 @@
-name = "dibs-proofs"
-defaultTargets = ["Dibs", "replay"]
-
-[[lean_lib]]
-name = "Dibs"
-
-[[lean_exe]]
-name = "replay"
-root = "Replay"

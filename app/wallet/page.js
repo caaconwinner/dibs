@@ -1,35 +1,38 @@
 'use client';
 import Link from 'next/link';
-import { useApp, useDemo, useTick, Bar, stepLabel } from '@/components/app';
-import { Pitch } from '@/components/feed';
-import { Face, left, words } from '@/components/coin';
+import { useState } from 'react';
+import { useApp, useDemo, useTick, stepLabel } from '@/components/app';
+import { Face, clock, secsLeft, status, ago, Gain } from '@/components/ui';
+import { ends } from '@/components/trade';
 import { curve, phase, quoteSell, fmtSol, fmtTok, fmtUsd, SUPPLY, SOL } from '@/lib/curve';
 import { act } from '@/lib/demo';
-// demo only: what selling would bring right at migration, when the pool holds the whole target
-const atMigration = (c, n) => { const t = Number(SUPPLY) - curve(c.target).tokens(c.target); return c.target * n / (t + n) * .9975; };
+// what selling would bring right when a coin bonds and the pool holds everything it collected
+const atBond = (c, n) => { const t = Number(SUPPLY) - curve(c.target).tokens(c.target); return c.target * n / (t + n) * .9975; };
 export default function Wallet() {
-  const a = useApp(), d = useDemo(); useTick(1000); const have = a.live ? a.mine : d;
-  const money = l => a.usd ? fmtUsd(l / SOL * a.usd) : null, side = <aside className="side"><Pitch target={a.live ? a.cfg.target : 85 * SOL} />{!a.live && <button className="link" onClick={() => act.reset()}>Restart the demo with 10 play SOL</button>}</aside>;
-  if (a.live && !a.wallet) return <><div className="mid"><Bar title="Wallet" /><div className="pad"><p>Connect your wallet to see your SOL and your tokens.</p><button className="btn" style={{ marginTop: 14 }} onClick={a.next}>{stepLabel.connect}</button></div></div>{side}</>;
-  if (!have) return <><div className="mid"><Bar title="Wallet" /><p className="pad muted">Loading your wallet…</p></div>{side}</>;
-  const items = a.live ? have.items : Object.entries(d.pos).map(([id, p]) => ({ ...p, c: d.coins.find(c => c.id === id) })).filter(p => p.c && !p.done && (p.tokens || p.owed));
-  const done = a.live ? [] : Object.entries(d.pos).map(([id, p]) => ({ ...p, c: d.coins.find(c => c.id === id) })).filter(p => p.c && p.done);
-  const going = items.filter(p => ['open', 'completed'].includes(phase(p.c))), settling = items.filter(p => !going.includes(p));
-  const tokens = a.live ? have.tokens : done.filter(p => p.done.won && p.done.tokens > 0).map(p => ({ c: p.c, tokens: p.done.tokens, worth: atMigration(p.c, p.done.tokens) })), past = done.filter(p => !(p.done.won && p.done.tokens > 0));
-  const locked = items.reduce((s, p) => s + Math.max(p.owed, 0), 0), profit = going.reduce((s, p) => s + Math.max(-p.owed, 0), 0);
-  return <><div className="mid"><Bar title="Wallet" />
-    <section className="balance"><span>SOL balance</span><p><b>{fmtSol(have.sol)}</b> SOL{money(have.sol) && <i>{money(have.sol)}</i>}</p>
-      <dl><div><dt>Locked in coins</dt><dd>{fmtSol(locked)} SOL</dd></div><div><dt>Profit waiting</dt><dd>{fmtSol(profit)} SOL</dd></div></dl></section>
-    <h2 className="sub">Trading now</h2>{going.length ? <ul className="bags">{going.map(p => <Bag key={p.c.id} p={p} money={money} />)}</ul> : <p className="pad muted">You don’t hold any coins yet. <Link href="/">Find one to buy.</Link></p>}
-    <h2 className="sub">Your tokens</h2>{tokens.length ? <ul className="bags">{tokens.map(t => <li key={t.c.id}><Link href={'/coin/' + t.c.id}><Face c={t.c} size={42} /><span className="grow"><b>{t.c.name}</b><span className="muted">{fmtTok(t.tokens)} {t.c.symbol}</span></span><span className="n">{t.worth === null ? <span className="muted">No price</span> : <><b>~{fmtSol(t.worth, 2)} SOL</b><span className="muted">{a.live ? money(t.worth) ?? 'on Raydium' : 'at migration'}</span></>}</span></Link></li>)}</ul> : <p className="pad muted">When a coin you hold migrates, you get the tokens and they show up here.</p>}
-    {(settling.length > 0 || past.length > 0) && <><h2 className="sub">Finished</h2><ul className="bags">
-      {settling.map(p => <li key={p.c.id}><Link href={'/coin/' + p.c.id}><Face c={p.c} size={42} /><span className="grow"><b>{p.c.name}</b><span className="muted">{words[phase(p.c)]}</span></span><span className="n"><b>{phase(p.c) === 'migrated' ? (p.tokens ? `${fmtTok(p.tokens)} ${p.c.symbol}` : `${fmtSol(Math.max(-p.owed, 0))} SOL`) : `${fmtSol(Math.max(p.owed, 0))} SOL`}</b><span className="muted">on its way to you</span></span></Link></li>)}
-      {past.map(p => <li key={p.c.id}><Link href={'/coin/' + p.c.id}><Face c={p.c} size={42} /><span className="grow"><b>{p.c.name}</b><span className="muted">{words[phase(p.c)]}</span></span><span className="n"><b>{fmtSol(p.done.back)} SOL</b><span className="muted">{p.done.won ? 'profit paid' : 'came back'}</span></span></Link></li>)}</ul></>}
-  </div>{side}</>;
+  const a = useApp(), d = useDemo(), [tab, setTab] = useState('bags'); useTick(1000); const have = a.live ? a.mine : d, usd = l => a.usd ? fmtUsd(l / SOL * a.usd) : null;
+  if (a.live && !a.wallet) return <main className="wrap page"><header className="top"><h1>Wallet</h1><p>Connect your wallet to see your SOL, your bags and your tokens.</p></header><button className="btn buy" onClick={a.next}>{stepLabel.connect}</button></main>;
+  if (!have) return <main className="wrap page"><p className="empty">Loading your wallet…</p></main>;
+  const all = a.live ? have.items : Object.entries(d.pos).map(([id, p]) => ({ ...p, c: d.coins.find(c => c.id === id) })).filter(p => p.c), items = all.filter(p => !p.done && (p.tokens || p.owed)), done = all.filter(p => p.done);
+  const going = items.filter(p => ['open', 'completed'].includes(phase(p.c))), settling = items.filter(p => !going.includes(p)), tokens = a.live ? have.tokens : done.filter(p => p.done.tokens > 0).map(p => ({ c: p.c, tokens: p.done.tokens, worth: atBond(p.c, p.done.tokens) })), past = done.filter(p => !(p.done.tokens > 0));
+  const locked = items.reduce((s, p) => s + Math.max(p.owed, 0), 0), wait = going.reduce((s, p) => s + Math.max(-p.owed, 0), 0), free = have.sol, whole = free + locked + wait || 1, tk = going.filter(p => p.tokens).length, log = a.live ? [] : d.log ?? [], sym = id => d.coins.find(c => c.id === id);
+  const tabs = [['bags', 'Open bags', going.length], ['tokens', 'Your tokens', tokens.length], ['done', 'Finished', settling.length + past.length], ...(a.live ? [] : [['log', 'Your trades', log.length]])];
+  return <main className="wrap page wallet"><header className="top"><h1>Wallet</h1></header>
+    <section className="ledger"><div className="free"><span className="lab">Free to spend</span><p className="num"><b>{fmtSol(free, 2)}</b> SOL{usd(free) && <span className="mute"> {usd(free)}</span>}</p></div>
+      <div className="split"><div className="stack" aria-hidden="true"><i className="s-free" style={{ flexGrow: free / whole }} />{locked > 0 && <i className="s-lock" style={{ flexGrow: locked / whole }} />}{wait > 0 && <i className="s-wait" style={{ flexGrow: wait / whole }} />}</div>
+        <dl><div><dt><i className="s-free" />Free</dt><dd className="num">{fmtSol(free, 2)} SOL</dd></div><div><dt><i className="s-lock" />Locked in coins</dt><dd className="num">{fmtSol(locked, 2)} SOL</dd></div><div><dt><i className="s-wait" />Profit waiting</dt><dd className="num">{fmtSol(wait, 2)} SOL</dd></div></dl></div>
+      <dl className="futures"><div className="no"><dt>If none of your coins bond</dt><dd className="num">{fmtSol(free + locked, 2)} SOL</dd></div><div className="yes"><dt>If all of them bond</dt><dd className="num">{fmtSol(free + wait, 2)} SOL{tk > 0 && (tk > 1 ? ` + tokens of ${tk} coins` : ` + ${fmtTok(going.find(p => p.tokens).tokens)} ${going.find(p => p.tokens).c.symbol}`)}</dd></div></dl></section>
+    <div className="tabsrow big" role="group" aria-label="Show">{tabs.map(([k, t, n]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{t} <span className="num">{n}</span></button>)}</div>
+    {tab === 'bags' && (going.length ? <div className="bags"><div className="bagcols" aria-hidden="true"><span>Coin</span><span>Worth now</span><span>Up or down</span><span>Time left</span><span>If it bonds</span><span>If it doesn’t</span><span /></div>{going.map(p => <Bag key={p.c.id} p={p} usd={usd} />)}</div> : <p className="empty">You don’t hold any live coins. <Link href="/">Find one on the board</Link></p>)}
+    {tab === 'tokens' && (tokens.length ? <ul className="mini wide">{tokens.map(t => <li key={t.c.id}><Link href={'/coin/' + t.c.id}><Face c={t.c} size={42} /><span className="grow"><b className="tick">{t.c.symbol}</b><span className="mute num">{fmtTok(t.tokens)} tokens</span></span><span className="n">{t.worth === null ? <span className="mute">No price</span> : <><b className="num">~{fmtSol(t.worth, 2)} SOL</b><span className="mute">{a.live ? usd(t.worth) ?? 'on Raydium' : 'when it bonded'}</span></>}</span></Link></li>)}</ul> : <p className="empty">When a coin you hold bonds, you get the tokens and they show up here.</p>)}
+    {tab === 'done' && (settling.length + past.length ? <ul className="mini wide">{settling.map(p => { const e = ends(p.tokens, p.owed), won = phase(p.c) === 'migrated'; return <li key={p.c.id}><Link href={'/coin/' + p.c.id}><Face c={p.c} size={42} /><span className="grow"><b className="tick">{p.c.symbol}</b><span className="mute">{status(p.c).w}</span></span><span className="n"><b className="num">{won ? (p.tokens ? `${fmtTok(p.tokens)} tokens` : `${fmtSol(e.profit, 2)} SOL`) : `${fmtSol(e.back, 2)} SOL`}</b><span className="mute">on its way to you</span></span></Link></li>; })}
+      {past.map(p => <li key={p.c.id}><Link href={'/coin/' + p.c.id}><Face c={p.c} size={42} /><span className="grow"><b className="tick">{p.c.symbol}</b><span className="mute">{status(p.c).w}</span></span><span className="n"><b className={'num ' + (p.done.won ? '' : 'amber')}>{fmtSol(p.done.back, 2)} SOL</b><span className="mute">{p.done.won ? (p.done.back ? 'profit paid' : 'sold before it bonded') : 'came back'}</span></span></Link></li>)}</ul> : <p className="empty">Coins that have finished show up here, with the SOL that came back.</p>)}
+    {tab === 'log' && (log.length ? <table className="data"><thead><tr><th>When</th><th>Coin</th><th>Side</th><th className="n">SOL</th><th className="n">Tokens</th></tr></thead><tbody>{log.map((t, i) => <tr key={i}><td className="num mute">{ago(t.t)} ago</td><td>{sym(t.id) ? <Link href={'/coin/' + t.id}>{sym(t.id).symbol}</Link> : '–'}</td><td className={t.buy ? 'up' : 'down'}>{t.buy ? 'Buy' : 'Sell'}</td><td className="n num">{fmtSol(t.sol, 3)}</td><td className="n num">{fmtTok(t.tokens)}</td></tr>)}</tbody></table> : <p className="empty">You haven’t traded yet.</p>)}
+    {!a.live && <p className="foot"><button className="link" onClick={() => act.reset()}>Start the demo again with 10 play SOL</button></p>}</main>;
 }
-function Bag({ p, money }) {
-  const { c } = p, worth = quoteSell(c, p.tokens), gain = worth - p.owed, href = '/coin/' + c.id;
-  return <li><Link href={href}><Face c={c} size={42} /><span className="grow"><b>{c.name}</b><span className="muted">{p.tokens ? `${fmtTok(p.tokens)} ${c.symbol}` : 'Sold'}, {phase(c) === 'open' ? left(c) + ' left' : 'migrating'}</span></span>
-    <span className="n">{p.tokens ? <><b>{fmtSol(worth, 2)} SOL</b>{Math.abs(gain) < 5e6 ? <span className="muted">{money(worth) ?? 'no change'}</span> : <span className={gain > 0 ? 'up' : 'down'}>{gain > 0 ? '+' : '−'}{fmtSol(Math.abs(gain), 2)} SOL</span>}</> : p.owed > 0 ? <><b>{fmtSol(p.owed, 2)} SOL</b><span className="muted">still locked</span></> : <><b className="up">+{fmtSol(-p.owed, 2)} SOL</b><span className="muted">if it migrates</span></>}</span></Link>
-    {p.tokens > 0 && phase(c) === 'open' && <Link href={href + '?side=sell'} className="btn sell">Sell</Link>}</li>;
+function Bag({ p, usd }) {
+  const { c } = p, worth = quoteSell(c, p.tokens), gain = worth - p.owed, e = ends(p.tokens, p.owed), open = phase(c) === 'open', k = clock(secsLeft(c)), href = '/coin/' + c.id;
+  return <article className="bagrow"><Link href={href} className="who"><Face c={c} size={42} /><span><b className="tick">{c.symbol}</b><span className="mute num">{p.tokens ? fmtTok(p.tokens) + ' tokens' : 'Sold'}</span></span></Link>
+    <span data-l="Worth now"><b className="num">{p.tokens ? fmtSol(worth, 2) + ' SOL' : '–'}</b>{p.tokens > 0 && usd(worth) && <span className="mute num">{usd(worth)}</span>}</span><span data-l="Up or down"><Gain v={gain} /></span><span data-l="Time left"><b className="num">{open ? `${k.t} ${k.u}` : 'Bonding'}</b></span>
+    <span data-l="If it bonds" className="yes"><b className="num">{e.tokens ? `${fmtTok(e.tokens)} tokens` : e.lost ? `${fmtSol(e.lost, 2)} SOL lost` : `+${fmtSol(e.profit, 2)} SOL`}</b>{e.tokens > 0 && e.profit > 0 && <span className="num">+{fmtSol(e.profit, 2)} SOL</span>}</span><span data-l="If it doesn’t" className="no"><b className="num">{e.back > 0 ? `${fmtSol(e.back, 2)} SOL back` : 'Profit cancelled'}</b></span>
+    {open && p.tokens > 0 ? <Link href={href + '?side=sell'} className="btn sell small">Sell</Link> : <Link href={href} className="btn line small">Open</Link>}</article>;
 }
