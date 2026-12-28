@@ -11,7 +11,7 @@ export default function CoinPage({ params }) {
   useEffect(() => { if (!location.search.includes('side=sell')) scrollTo(0, 0); }, [id]); // the sticky bar stops Next from doing this
   const ready = !!(a.live ? data : d); useEffect(() => { if (ready && new URLSearchParams(location.search).get('side') === 'sell') toSell(); }, [ready, toSell]);
   const load = useCallback(() => api(`coin?id=${id}${a.wallet ? '&wallet=' + a.wallet : ''}`).then(x => { setData(x); setErr(null); }).catch(e => setErr(e.message)), [id, a.wallet]);
-  useEffect(() => { if (!a.live) return; load(); const i = setInterval(load, 3000); return () => clearInterval(i); }, [a.live, load]);
+  useEffect(() => { if (!a.live) return; let busy = false; const f = () => { if (busy || document.hidden) return; busy = true; load().finally(() => { busy = false; }); }; f(); const i = setInterval(f, 1000); return () => clearInterval(i); }, [a.live, load]);
   const dc = d?.coins.find(c => c.id === id), c = a.live ? data?.coin : dc, trades = (a.live ? data?.trades : dc?.trades) ?? [], pos = (a.live ? data?.position : d?.pos[id]) ?? null, ph = c && phase(c);
   // Whoever has the page open when a coin finishes triggers the payouts for everyone.
   useEffect(() => { if (a.live && ph && ph !== 'open' && Date.now() - cranked.current > 30000 && (pos || ph === 'completed')) { cranked.current = Date.now(); api('crank', { coin: id }).then(load).catch(() => {}); } });
