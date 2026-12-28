@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { useApp, useDemo, useTick, api, stepLabel, Bar } from '@/components/app';
 import Chart from '@/components/chart';
@@ -25,7 +26,7 @@ export default function CoinPage({ params }) {
       <section className="trades"><h3 className="sub">Trades</h3>{trades.length ? <table><thead><tr><th>Who</th><th>Side</th><th className="n">SOL</th><th className="n">Tokens</th><th className="n">When</th></tr></thead><tbody>{trades.slice(-25).reverse().map((t, i) => <tr key={t.t + '' + i}><td>{mine(t) ? 'You' : a.live ? short(t.who) : t.who.slice(0, 4) + '…'}</td><td className={t.buy ? 'up' : 'down'}>{t.buy ? 'Buy' : 'Sell'}</td><td className="n">{fmtSol(t.sol)}</td><td className="n">{fmtTok(t.tokens)}</td><td className="n">{ago(t.t)}</td></tr>)}</tbody></table> : <p className="pad muted">No trades yet. The first 10 SOL all sell at the same price.</p>}</section>
     </div><aside className="side">
       {ph === 'open' ? <div ref={panel} className="tradebox"><Trade key={side} side={side} setSide={setSide} c={c} pos={pos} reload={load} /></div> : <Result c={c} ph={ph} pos={pos} id={id} reload={load} />}
-      {ph === 'open' && <p className="small docknote">If it fails, you get your SOL back minus fees. If it migrates, you own the token and its risk.</p>}
+      {ph === 'open' && <p className="small docknote">If it fails, you get your SOL back minus fees. If it migrates, you own the token and its risk. <Link href="/how">See how it works</Link></p>}
       {ph === 'open' && pos && (pos.tokens > 0 || pos.owed !== 0) && <Position c={c} pos={pos} onSell={side === 'buy' ? toSell : null} />}
       {!a.live && ph === 'open' && <div className="panel tools"><h3>Demo controls</h3><p>Skip the wait and see both endings.</p><button className="btn soft wide" onClick={() => { act.skip(id, true); scrollTo({ top: 0 }); }}>Make it migrate</button><button className="btn soft wide" onClick={() => { act.skip(id, false); scrollTo({ top: 0 }); }}>Let the 2 hours run out</button><button className="btn soft wide" onClick={() => { act.close(id, 'Closed in the demo'); scrollTo({ top: 0 }); }}>Close it as admin</button></div>}
     </aside></>;

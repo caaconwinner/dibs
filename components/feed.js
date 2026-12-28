@@ -17,9 +17,9 @@ export default function Feed({ mine }) {
     {show?.map(c => <Post key={c.id} c={c} trades={c.trades} pos={of(c)?.done ? null : of(c)} />)}
   </div><aside className="side"><Pitch target={a.live ? a.cfg.target : 85 * SOL} />{!a.live && <button className="link" onClick={() => act.reset()}>Restart the demo with 10 play SOL</button>}</aside></>;
 }
-export function Pitch({ target }) {
+export function Pitch({ target, short }) {
   return <><section className="ink"><Mark eyes /><h2>Call dibs. Pay only if it makes it.</h2><p>Your SOL is locked until the coin reaches Raydium. If it doesn’t, it comes back, minus the 1% trading fee.</p><Link href="/launch" className="btn">Launch a coin</Link></section>
-    <section className="panel"><h2>How it works</h2><ol className="steps"><li><b>Buy in</b>Your SOL is locked, not spent. Max bag is 2.5% per X account.</li><li><b>2 hours on the clock</b>The coin has to collect {fmtSol(target)} SOL before time runs out.</li><li><b>It makes it, or you get it back</b>Migrated: you get your tokens and profits. Failed: you get your SOL back.</li></ol></section>
+    {!short && <section className="panel"><h2>How it works</h2><ol className="steps"><li><b>Buy in</b>Your SOL is locked, not spent. Max bag is 2.5% per X account.</li><li><b>2 hours on the clock</b>The coin has to collect {fmtSol(target)} SOL before time runs out.</li><li><b>It makes it, or you get it back</b>Migrated: you get your tokens and profits. Failed: you get your SOL back.</li></ol><p className="more"><Link href="/how">Watch what happens to your SOL</Link></p></section>}
     <section className="panel pale"><h2>Your SOL</h2><ul className="checks"><li>Sell any time and your own SOL is released straight away.</li><li>You can collect a refund yourself, without logging in with X.</li><li>Your X handle is never shown.</li><li>The refund maths is formally proven. <a href="https://github.com/caaconwinner/dibs/tree/main/proofs" target="_blank" rel="noreferrer">Check it yourself</a></li></ul></section>
     <p className="fine">1% fee per trade, non-refundable. After a coin migrates it trades freely and can lose all its value.</p></>;
 }

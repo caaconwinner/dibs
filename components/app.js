@@ -53,11 +53,11 @@ function Inner({ children }) {
 }
 export const stepLabel = { connect: 'Connect wallet', x: 'Log in with X', link: 'Link wallet to X', wait: 'Checking wallet…', mismatch: 'Wrong X account' };
 export function Mark({ eyes }) { return <svg viewBox="0 0 40 40" aria-hidden="true" className="mark"><path d="M9 4h9c12 0 19 6.5 19 16s-7 16-19 16H9c-3.5 0-5-1.5-5-5V9c0-3.5 1.5-5 5-5Z" />{eyes && <g className="eyes"><circle cx="17" cy="18" r="2.6" /><circle cx="27" cy="18" r="2.6" /></g>}</svg>; }
-const icons = { home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', mine: 'M4 7h15v12H4zM4 7l11-3v3M15 13h1', admin: 'M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z', plus: 'M12 5v14M5 12h14' };
+const icons = { home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', how: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM9.5 9.6a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.7M12 16.6v.1', mine: 'M4 7h15v12H4zM4 7l11-3v3M15 13h1', admin: 'M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z', plus: 'M12 5v14M5 12h14' };
 const Icon = ({ n }) => <svg viewBox="0 0 24 24" aria-hidden="true" className="ico"><path d={icons[n]} /></svg>;
 function Rail() {
   const a = useApp(), path = usePathname(), link = (href, n, label) => <Link href={href} aria-label={label} title={label} aria-current={path === href ? 'page' : undefined} className={n === 'plus' ? 'add' : ''}><Icon n={n} /></Link>;
-  return <nav className="rail" aria-label="Main"><Link href="/" className="brand" aria-label={NAME + ' home'}><Mark eyes /></Link>{link('/', 'home', 'Home')}{link('/mine', 'mine', 'Your coins')}{a.live && a.wallet === a.cfg.admin && link('/admin', 'admin', 'Admin')}{link('/launch', 'plus', 'Launch a coin')}</nav>;
+  return <nav className="rail" aria-label="Main"><Link href="/" className="brand" aria-label={NAME + ' home'}><Mark eyes /></Link>{link('/', 'home', 'Home')}{link('/how', 'how', 'How it works')}{link('/mine', 'mine', 'Your coins')}{a.live && a.wallet === a.cfg.admin && link('/admin', 'admin', 'Admin')}{link('/launch', 'plus', 'Launch a coin')}</nav>;
 }
 export function Bar({ title, back }) {
   const a = useApp();
