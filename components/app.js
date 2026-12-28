@@ -57,7 +57,7 @@ const icons = { home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', how: 'M12 3a9 9 0 1 0 0 1
 const Icon = ({ n }) => <svg viewBox="0 0 24 24" aria-hidden="true" className="ico"><path d={icons[n]} /></svg>;
 function Rail() {
   const a = useApp(), path = usePathname(), link = (href, n, label) => <Link href={href} aria-label={label} title={label} aria-current={path === href ? 'page' : undefined} className={n === 'plus' ? 'add' : ''}><Icon n={n} /></Link>;
-  return <nav className="rail" aria-label="Main"><Link href="/" className="brand" aria-label={NAME + ' home'}><Mark eyes /></Link>{link('/', 'home', 'Home')}{link('/how', 'how', 'How it works')}{link('/mine', 'mine', 'Your coins')}{a.live && a.wallet === a.cfg.admin && link('/admin', 'admin', 'Admin')}{link('/launch', 'plus', 'Launch a coin')}</nav>;
+  return <nav className="rail" aria-label="Main"><Link href="/" className="brand" aria-label={NAME + ' home'}><Mark eyes /></Link>{link('/', 'home', 'Home')}{link('/how', 'how', 'How it works')}{link('/wallet', 'mine', 'Wallet')}{a.live && a.wallet === a.cfg.admin && link('/admin', 'admin', 'Admin')}{link('/launch', 'plus', 'Launch a coin')}</nav>;
 }
 export function Bar({ title, back }) {
   const a = useApp();

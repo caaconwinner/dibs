@@ -5,15 +5,15 @@ import { useApp, useDemo, useTick, api, Bar, Mark } from '@/components/app';
 import { Post } from '@/components/coin';
 import { phase, fmtSol, SOL } from '@/lib/curve';
 import { act } from '@/lib/demo';
-export default function Feed({ mine }) {
+export default function Feed() {
   const a = useApp(), d = useDemo(), [list, setList] = useState(null), [err, setErr] = useState(null), [tab, setTab] = useState('Hot'); useTick(1000);
   useEffect(() => { if (!a.live) return; const f = () => api('coins').then(x => { setList(x); setErr(null); }).catch(e => setErr(e.message)); f(); const i = setInterval(f, 5000); return () => clearInterval(i); }, [a.live]);
   const coins = a.live ? list : d?.coins, pos = a.live ? a.mine?.positions ?? [] : Object.entries(d?.pos ?? {}).filter(([, p]) => p.done || p.tokens || p.owed).map(([coin, p]) => ({ coin, ...p })), of = c => pos.find(p => p.coin === c.id), going = c => ['open', 'completed'].includes(phase(c));
-  const show = coins && (mine ? coins.filter(of) : tab === 'Hot' ? coins.filter(going).sort((x, y) => y.reserve / y.target - x.reserve / x.target) : tab === 'New' ? coins.filter(going).sort((x, y) => y.created - x.created) : coins.filter(c => !going(c)).sort((x, y) => y.created - x.created));
-  return <><div className="mid"><Bar title={mine ? 'Your coins' : 'Home'} />
-    {!mine && <div className="tabs" role="group" aria-label="Which coins">{['Hot', 'New', 'Finished'].map(t => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div>}
+  const show = coins && (tab === 'Hot' ? coins.filter(going).sort((x, y) => y.reserve / y.target - x.reserve / x.target) : tab === 'New' ? coins.filter(going).sort((x, y) => y.created - x.created) : coins.filter(c => !going(c)).sort((x, y) => y.created - x.created));
+  return <><div className="mid"><Bar title="Home" />
+    <div className="tabs" role="group" aria-label="Which coins">{['Hot', 'New', 'Finished'].map(t => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div>
     {err && <p className="pad down">{err}</p>}{!show && !err && <p className="pad muted">Loading coins…</p>}
-    {show && !show.length && <p className="pad">{mine ? <>You don’t hold any coins yet. <Link href="/">Find one to buy.</Link></> : tab === 'Finished' ? 'No coins have finished yet.' : <>No live coins right now. <Link href="/launch">Launch the first one.</Link></>}</p>}
+    {show && !show.length && <p className="pad">{tab === 'Finished' ? 'No coins have finished yet.' : <>No live coins right now. <Link href="/launch">Launch the first one.</Link></>}</p>}
     {show?.map(c => <Post key={c.id} c={c} trades={c.trades} pos={of(c)?.done ? null : of(c)} />)}
   </div><aside className="side"><Pitch target={a.live ? a.cfg.target : 85 * SOL} />{!a.live && <button className="link" onClick={() => act.reset()}>Restart the demo with 10 play SOL</button>}</aside></>;
 }
